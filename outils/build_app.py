@@ -122,6 +122,81 @@ extra_css = """
   .toast { background: var(--panel2); color: var(--txt); border: 1px solid var(--acc); border-radius: 10px; padding: 10px 18px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
   .tag.bot { background: var(--acc); color: var(--on-acc); }
 
+  /* ===== DA « régie » : pupitre de régie TV, touches en relief, rails de sections ===== */
+  html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--acc) 30%, #3a3d45) transparent; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--acc) 30%, #3a3d45); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::selection { background: color-mix(in srgb, var(--acc) 45%, transparent); color: #fff; }
+  body { background: radial-gradient(1200px 520px at 100% -10%, color-mix(in srgb, var(--acc) 7%, transparent), transparent 70%), var(--bg); background-attachment: fixed; }
+  .topbar h1 { font-size: 23px; font-stretch: condensed; letter-spacing: .01em; }
+
+  /* titres de section : rail coloré + filet, comme les étiquettes de tranches d'une console */
+  main > section > h3, main > section > .obs-body > h3 { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 16.5px; font-stretch: condensed; }
+  main > section > h3::before, main > section > .obs-body > h3::before { content: ""; width: 4px; height: 17px; border-radius: 2px; flex: none;
+    background: linear-gradient(var(--hi), var(--acc) 50%, var(--acc2)); }
+  main > section > h3::after, main > section > .obs-body > h3::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+  main > section > h3:first-child, main > section > .obs-body > h3:first-child { margin-top: 2px; }
+
+  /* cartes : plaque légèrement bombée, liseré clair en haut */
+  .card { border-radius: 14px; padding: 16px 18px; border-color: color-mix(in srgb, var(--line) 85%, #fff 4%);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, #fff 3%), var(--panel) 46%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.045), 0 1px 0 rgba(0,0,0,.35), 0 10px 26px -18px rgba(0,0,0,.7); }
+  .card > h3 { display: flex; align-items: center; gap: 9px; font-size: 15.5px; font-stretch: semi-condensed; margin-bottom: 12px; }
+  .tag { font-size: 10.5px; padding: 3px 7px; border-radius: 5px; letter-spacing: .03em; line-height: 1.2; box-shadow: inset 0 -1px 0 rgba(0,0,0,.25); }
+  .cols { gap: 12px; }
+  .cols > .card { container-type: inline-size; margin-bottom: 0; }
+  .cols + h3, .cols + .card, .cols + .row { margin-top: 26px; }
+
+  /* formulaires : champs pleine largeur, libellés au-dessus dans les cartes étroites */
+  .row { gap: 8px 10px; margin: 8px 0; }
+  .row > label { font-size: 12.5px; }
+  input[type=text], input[type=password], input[type=number], select, textarea { min-height: 34px; transition: border-color .15s, box-shadow .15s, background-color .15s; }
+  textarea { line-height: 1.45; }
+  :is(input[type=text], input[type=password], input[type=number], select, textarea):hover:not(:disabled) { border-color: color-mix(in srgb, var(--acc) 35%, var(--line)); }
+  :is(input[type=text], input[type=password], input[type=number], select, textarea):focus { outline: none; border-color: var(--acc);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 22%, transparent); background: color-mix(in srgb, var(--field) 80%, #000); }
+  :is(input, select, textarea, .btn, button):disabled { opacity: .42; cursor: not-allowed; }
+  :is(input[type=text], select, textarea):disabled { background: repeating-linear-gradient(135deg, var(--field) 0 6px, color-mix(in srgb, var(--field) 70%, #2a2d34) 6px 12px); }
+  ::placeholder { color: color-mix(in srgb, var(--mute) 70%, transparent); }
+  @container (max-width: 470px) {
+    .row > label { flex-basis: 100%; margin-bottom: -4px; }
+    .row > :is(input[type=text], input[type=password], input[type=number], select, textarea), .row > .ci-game { flex: 1 1 100%; }
+  }
+  .hint { max-width: 78ch; line-height: 1.55; }
+
+  /* touches : relief de pupitre, enfoncement au clic */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; font-weight: 600; cursor: pointer; text-decoration: none;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--panel2) 90%, #fff 5%), var(--panel2));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 2px 0 rgba(0,0,0,.45); transition: border-color .15s, background-color .15s, transform .06s, box-shadow .06s; }
+  .btn.small { min-height: 28px; font-size: 12.5px; }
+  .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 0 0 rgba(0,0,0,.45); }
+  .btn.primary { background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 78%, var(--hi)), var(--acc) 55%, color-mix(in srgb, var(--acc) 85%, var(--acc2)));
+    border-color: color-mix(in srgb, var(--acc) 70%, var(--acc2)); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 2px 0 color-mix(in srgb, var(--acc2) 60%, #000); }
+  .btn.primary:hover { background: linear-gradient(180deg, var(--hi), color-mix(in srgb, var(--acc) 85%, var(--hi)) 55%, var(--acc)); }
+  .btn.danger { background: linear-gradient(180deg, color-mix(in srgb, var(--ko) 14%, var(--panel2)), color-mix(in srgb, var(--ko) 8%, var(--panel2)));
+    border-color: color-mix(in srgb, var(--ko) 40%, var(--line)); color: color-mix(in srgb, var(--ko) 55%, #fff); }
+
+  /* tableaux */
+  th { font-weight: 600; color: var(--mute); background: color-mix(in srgb, var(--field) 60%, transparent); }
+  tbody tr { transition: background-color .12s; }
+  tbody tr:hover { background: rgba(255,255,255,.025); }
+  td, th { padding: 7px 8px; }
+
+  /* tableau de bord : chiffre vedette en grand, condensé */
+  .hero-main .big { font-size: 78px; letter-spacing: -.01em; text-shadow: 0 0 40px color-mix(in srgb, var(--acc) 25%, transparent); }
+  .kpi { transition: background-color .15s; }
+  .kpi:hover { background: color-mix(in srgb, var(--panel) 85%, var(--acc) 5%); }
+  .kpi b { font-size: 24px; font-stretch: condensed; }
+
+  /* changement d'onglet : seule animation de la page, elle montre ce qui vient d'apparaître */
+  main > section.on { animation: blTabIn .22s ease-out; }
+  @keyframes blTabIn { from { opacity: 0; transform: translateY(6px); } }
+
+  /* voyants de la barre latérale : vraies LED */
+  .light i { box-shadow: 0 0 0 2px rgba(0,0,0,.35); }
+  .sidefoot { background: color-mix(in srgb, var(--bg) 60%, #000); }
+
   /* dock OBS étroit : rail d'icônes */
   @media (max-width: 760px) {
     .shell { grid-template-columns: 56px minmax(0, 1fr); }
