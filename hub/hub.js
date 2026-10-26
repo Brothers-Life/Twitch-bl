@@ -55,6 +55,8 @@ const DEFAULT_CONFIG = {
            socials: { twitch: "", tiktok: "", youtube: "", discord: "", instagram: "", x: "" } },
   // appli Twitch de BL Studio (identifiant public, redirection http://localhost:3939/twitch/callback) : rien à créer
   twitch: { channel: "", clientId: "zzli7imha4fcvwbi0k9igiglbkeaw3", token: "" },
+  // infos du live : titre TikTok à copier et préréglages { id, name, title, gameId, gameName, tags, language, ttTitle, ttDesc }
+  liveInfo: { tiktok: { title: "", desc: "", tags: "" }, presets: [] },
   // mises à jour : releases GitHub du dépôt, installées automatiquement hors live
   updates: { auto: true, repo: "Brothers-Life/Twitch-bl" },
   // musique en cours : source auto (applis de musique d'abord) ou une appli précise (spotify, deezer, youtube, apple, tidal, browser…)
@@ -348,6 +350,14 @@ const server = http.createServer(async (req, res) => {
       const root = ROOT.split(path.sep).join("/");
       return json(res, { root, fileBase: "file:///" + root + "/" });
     }
+    if (p === "/api/twitch/channel") {
+      try { return json(res, { ok: true, info: await hub.twitch.channelInfo() }); }
+      catch (e) { return json(res, { ok: false, error: e.message, connected: !!hub.twitch.user }); }
+    }
+    if (p === "/api/twitch/categories") {
+      try { return json(res, { ok: true, games: await hub.twitch.searchCategories(String(url.searchParams.get("q") || "").slice(0, 80)) }); }
+      catch (e) { return json(res, { ok: false, games: [], error: e.message }); }
+    }
     if (p === "/api/twitch/auth") {
       if (!hub.config.data.twitch.clientId) return json(res, { error: "Client ID manquant" }, 400);
       res.writeHead(302, { Location: hub.twitch.authUrl(REDIRECT) }); return res.end();
@@ -380,6 +390,7 @@ const server = http.createServer(async (req, res) => {
       await hub.twitch.start();
       return json(res, { ok: true, login: hub.twitch.user?.login || "" });
     }
+    if (p === "/api/twitch/channel") return json(res, await applyChannel(body));
     if (p === "/api/twitch/logout") { hub.config.data.twitch.token = ""; hub.config.flush(); hub.twitch.start(); return json(res, { ok: true }); }
     if (p === "/api/reconnect") { hub.restart(body.section); return json(res, { ok: true }); }
     if (p === "/api/test") {
@@ -492,6 +503,20 @@ hub.playSound = playSound;
 
 // ---------- Actions Stream Deck ----------
 // actions du Hub exécutées ici ; actions OBS relayées à BL Studio (dock OBS) qui pilote OBS
+// infos du live : envoi à Twitch (+ titre TikTok mémorisé si le préréglage en a un), noté dans le journal
+async function applyChannel(p) {
+  try {
+    const info = await hub.twitch.setChannel(p);
+    if (p.ttTitle !== undefined) { hub.config.data.liveInfo.tiktok = { title: p.ttTitle || "", desc: p.ttDesc || "", tags: p.ttTags || "" }; hub.config.save(); }
+    hub.log("twitch", "info", `Infos du live mises à jour${p.name ? ` (préréglage « ${p.name} »)` : ""} : « ${info.title} » · ${info.gameName || "sans catégorie"}`);
+    hub.broadcast({ kind: "liveinfo", info, tiktok: hub.config.data.liveInfo.tiktok });
+    return { ok: true, info };
+  } catch (e) {
+    hub.log("twitch", "erreur", `Infos du live non appliquées : ${e.message}`);
+    return { ok: false, error: e.message };
+  }
+}
+
 const OBS_ACTIONS = new Set(["scene", "golive", "stoplive", "mute", "unmute", "togglemute", "transition", "source", "record", "replay"]);
 function runAction(name, q, res) {
   const key = hub.config.data.actionsKey;
@@ -514,6 +539,11 @@ function runAction(name, q, res) {
       hub.emit({ type: q.get("type") || "follow", ...base }, { test: true }); return json(res, { ok: true });
     }
     case "say": return json(res, { ok: hub.twitch.say(String(q.get("text") || "").slice(0, 400)) });
+    case "preset": {
+      const pr = hub.config.data.liveInfo.presets.find(x => x.id === q.get("id"));
+      if (!pr) return json(res, { error: "préréglage inconnu" }, 404);
+      return applyChannel(pr).then(r => json(res, r));
+    }
     default: {
       if (!OBS_ACTIONS.has(name)) return json(res, { error: "action inconnue" }, 404);
       // une seule appli exécute l'action : le dock OBS de préférence, sinon la dernière ouverte

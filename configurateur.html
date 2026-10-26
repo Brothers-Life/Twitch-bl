@@ -2054,6 +2054,7 @@ async function renderDeck() {
     ["Compteurs", Object.entries(counters).flatMap(([id, c]) => [[`${c.label} +1`, u("counter", { id, d: 1 })], [`${c.label} −1`, u("counter", { id, d: -1 })], [`${c.label} à zéro`, u("counter", { id, set: 0 })]])],
     ["Musique", [["Lecture / pause", u("music", { cmd: "toggle" })], ["Morceau suivant", u("music", { cmd: "next" })], ["Morceau précédent", u("music", { cmd: "prev" })]]],
     ["Transitions", transitions.map(t => [t.transitionName, u("transition", { name: t.transitionName })])],
+    ["Infos du live (préréglages)", ((await (await fetch(HUB + "/api/state")).json()).config.liveInfo?.presets || []).map(p => [`Appliquer « ${p.name} »`, u("preset", { id: p.id })])],
     ["Alertes de test", Object.entries({ follow: "Follow", sub: "Abonnement", bits: "Bits", raid: "Raid", donation: "Don", gift: "Cadeau TikTok", superchat: "Super Chat" }).map(([k, l]) => [l, u("test", { type: k })])],
   ];
   $("sdList").innerHTML = groups.filter(([, rows]) => rows.length).map(([g, rows]) => `<div class="sdgroup"><h3>${esc(g)}</h3><div class="card" style="padding:4px 14px">

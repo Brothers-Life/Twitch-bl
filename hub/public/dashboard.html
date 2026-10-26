@@ -106,6 +106,18 @@
   .console .s-tiktok { color: #fe2c55; } .console .s-twitch { color: #a77bff; } .console .s-youtube { color: #ff5b5b; } .console .s-dons { color: #1ec98b; }
   .console .s-maj { color: #fae664; } .console .s-hub, .console .s-systeme { color: #8fb3ff; }
   .light { cursor: pointer; }
+  .ci-game { position: relative; flex: 1; }
+  .ci-game input { width: 100%; }
+  .ci-list { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); max-height: 300px; overflow: auto; border-radius: 8px;
+    border: 1px solid var(--line); background: #121014; box-shadow: 0 12px 30px #0008; display: none; }
+  .ci-list.on { display: block; }
+  .ci-list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+  .ci-list button:hover, .ci-list button:focus { background: #ffffff12; outline: none; }
+  .ci-list img { width: 26px; height: 36px; border-radius: 3px; object-fit: cover; }
+  .ci-preset { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .ci-preset:last-child { border-bottom: 0; }
+  .ci-preset .meta { flex: 1; min-width: 0; }
+  .ci-preset .meta small { display: block; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 </style>
 </head>
@@ -263,6 +275,32 @@ Non</textarea>
     </div>
     <pre class="console" id="logView"></pre>
     <p class="hint">Tout est aussi enregistré dans <code id="logFile"></code>. En cas de souci, clique sur « Copier » et envoie le texte.</p>
+  </section>
+
+  <section id="tab-infos">
+    <div class="cols">
+      <div class="card"><h3><span class="tag tw">TWITCH</span> Infos de la chaîne</h3>
+        <p class="hint" id="ciState">Chargement…</p>
+        <div class="row"><label>Titre du live</label><input type="text" id="ciTitle" maxlength="140" placeholder="RP Brothers Life · on part en braquage"></div>
+        <div class="row"><label>Catégorie / jeu</label><div class="ci-game"><input type="text" id="ciGame" autocomplete="off" placeholder="Grand Theft Auto V"><div class="ci-list" id="ciGames"></div></div></div>
+        <div class="row"><label>Tags</label><input type="text" id="ciTags" placeholder="Français, RP, FiveM (10 max, séparés par des virgules)"></div>
+        <div class="row"><label>Langue</label><select id="ciLang"><option value="fr">Français</option><option value="en">Anglais</option><option value="es">Espagnol</option><option value="de">Allemand</option><option value="it">Italien</option><option value="pt">Portugais</option><option value="ar">Arabe</option><option value="other">Autre</option></select></div>
+        <div class="row"><label>Bio de la chaîne</label><textarea id="ciBio" maxlength="300" rows="3" placeholder="Description affichée sur ta page Twitch"></textarea></div>
+        <div class="row"><button class="btn primary" id="ciApply">Appliquer sur Twitch</button><button class="btn small" id="ciReload">Relire depuis Twitch</button></div></div>
+      <div class="card"><h3><span class="tag tt">TIKTOK</span> Titre du live</h3>
+        <div class="row"><label>Titre</label><input type="text" id="ciTtTitle" maxlength="32" placeholder="32 caractères max"></div>
+        <div class="row"><label>Description</label><textarea id="ciTtDesc" rows="3" placeholder="Texte de présentation / première ligne du chat"></textarea></div>
+        <div class="row"><label>Hashtags</label><input type="text" id="ciTtTags" placeholder="#fivem #rp #gta"></div>
+        <div class="row"><button class="btn" id="ciTtCopy">Copier le titre</button><button class="btn" id="ciTtCopyAll">Copier description + hashtags</button><button class="btn small" id="ciTtSave">Enregistrer</button></div>
+        <p class="hint">TikTok ne laisse aucun logiciel externe changer le titre d'un live (ni par l'API, ni par la clé de stream).
+          BL Studio le garde ici : copie-le et colle-le dans TikTok LIVE Studio ou l'appli au moment de lancer.</p></div>
+    </div>
+    <h3>Préréglages</h3>
+    <div class="card">
+      <p class="hint">Un préréglage enregistre tout (Twitch + TikTok). « Appliquer » change Twitch et recharge le titre TikTok ici. Chaque préréglage a aussi sa touche Stream Deck.</p>
+      <div id="ciPresets"></div>
+      <div class="row"><input type="text" id="ciPresetName" placeholder="Nom du préréglage (ex. RP police, Just Chatting…)"><button class="btn" id="ciPresetSave">Enregistrer les champs comme préréglage</button></div>
+    </div>
   </section>
 
   <section id="tab-conn">
@@ -609,6 +647,100 @@ document.addEventListener("click", e => {
   document.querySelector('[data-tab="logs"]')?.click();
 });
 
+// ---------- Infos du live ----------
+const copyTxt = async (text, msg) => {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
+  toast(msg);
+};
+const ciTags = () => $("ciTags").value.split(",").map(t => t.trim()).filter(Boolean);
+function ciFill(info) {
+  $("ciTitle").value = info.title || ""; $("ciGame").value = info.gameName || ""; $("ciGame").dataset.id = info.gameId || "";
+  $("ciTags").value = (info.tags || []).join(", "); $("ciLang").value = info.language || "fr";
+  if (info.bio !== undefined) $("ciBio").value = info.bio;
+}
+function ciFillTikTok(t) { $("ciTtTitle").value = t?.title || ""; $("ciTtDesc").value = t?.desc || ""; $("ciTtTags").value = t?.tags || ""; }
+function ciEditable(on, why) {
+  for (const id of ["ciTitle", "ciGame", "ciTags", "ciLang", "ciBio", "ciApply"]) $(id).disabled = !on;
+  $("ciState").innerHTML = why;
+}
+async function loadLiveInfo() {
+  ciFillTikTok(S.config.liveInfo?.tiktok);
+  renderPresets();
+  const r = await (await fetch("/api/twitch/channel")).json().catch(() => ({ ok: false, error: "Hub injoignable" }));
+  if (!r.ok) return ciEditable(false, r.connected === false || !r.connected ? "Connecte-toi d'abord à Twitch dans l'onglet <b>Connexions</b>." : esc(r.error));
+  ciFill(r.info);
+  if (!r.info.canEdit) return ciEditable(false, "Pour changer le titre depuis BL Studio, clique sur <b>Reconnecter</b> dans l'onglet Connexions et accepte la nouvelle autorisation (gérer la diffusion).");
+  ciEditable(true, `Chaîne <b>${esc(S.config.twitch.login || S.config.twitch.channel)}</b> : les changements sont visibles tout de suite, même en plein live.`);
+  $("ciBio").disabled = !r.info.canBio;
+}
+// recherche de catégorie Twitch pendant la frappe
+let ciTimer, ciSeq = 0;
+$("ciGame").oninput = () => {
+  $("ciGame").dataset.id = "";
+  clearTimeout(ciTimer);
+  const q = $("ciGame").value.trim();
+  if (q.length < 2) return $("ciGames").classList.remove("on");
+  ciTimer = setTimeout(async () => {
+    const seq = ++ciSeq, r = await (await fetch(`/api/twitch/categories?q=${encodeURIComponent(q)}`)).json().catch(() => ({ games: [] }));
+    if (seq !== ciSeq) return;
+    $("ciGames").innerHTML = r.games.map(g => `<button type="button" data-id="${esc(g.id)}" data-name="${esc(g.name)}"><img src="${esc(g.art)}" alt="">${esc(g.name)}</button>`).join("");
+    $("ciGames").classList.toggle("on", r.games.length > 0);
+  }, 250);
+};
+$("ciGames").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  $("ciGame").value = b.dataset.name; $("ciGame").dataset.id = b.dataset.id;
+  $("ciGames").classList.remove("on");
+};
+$("ciGame").onblur = () => setTimeout(() => $("ciGames").classList.remove("on"), 200);
+const ciFields = () => ({ title: $("ciTitle").value.trim(), gameId: $("ciGame").dataset.id || "", gameName: $("ciGame").value.trim(), tags: ciTags(), language: $("ciLang").value });
+const ciTikTok = () => ({ title: $("ciTtTitle").value.trim(), desc: $("ciTtDesc").value.trim(), tags: $("ciTtTags").value.trim() });
+$("ciApply").onclick = async () => {
+  $("ciApply").disabled = true;
+  const r = await post("/api/twitch/channel", { ...ciFields(), ...($("ciBio").disabled ? {} : { bio: $("ciBio").value }) });
+  $("ciApply").disabled = false;
+  if (!r.ok) return toast(`Twitch : ${r.error}`);
+  ciFill(r.info); toast("Infos Twitch mises à jour");
+};
+$("ciReload").onclick = () => loadLiveInfo().then(() => toast("Infos relues depuis Twitch"));
+const ciSaveTikTok = msg => saveSection("liveInfo", { tiktok: ciTikTok() }, msg);
+$("ciTtSave").onclick = () => ciSaveTikTok("Titre TikTok enregistré");
+$("ciTtCopy").onclick = () => { ciSaveTikTok("Titre TikTok enregistré"); copyTxt($("ciTtTitle").value, "Titre TikTok copié"); };
+$("ciTtCopyAll").onclick = () => copyTxt([$("ciTtDesc").value.trim(), $("ciTtTags").value.trim()].filter(Boolean).join("\n\n"), "Description TikTok copiée");
+function renderPresets() {
+  const list = S.config.liveInfo?.presets || [];
+  $("ciPresets").innerHTML = list.map(p => `<div class="ci-preset" data-id="${esc(p.id)}"><div class="meta"><b>${esc(p.name)}</b>
+      <small>${esc(p.title || "(titre inchangé)")} · ${esc(p.gameName || "catégorie inchangée")}${p.ttTitle ? ` · TikTok : ${esc(p.ttTitle)}` : ""}</small></div>
+    <button class="btn small" data-act="load">Charger</button><button class="btn small primary" data-act="apply">Appliquer</button><button class="btn small danger" data-act="del">Supprimer</button></div>`).join("")
+    || `<p class="hint">Aucun préréglage pour l'instant.</p>`;
+}
+const savePresets = (list, msg) => saveSection("liveInfo", { presets: list }, msg).then(renderPresets);
+$("ciPresets").onclick = async e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const list = S.config.liveInfo.presets, p = list.find(x => x.id === b.closest(".ci-preset").dataset.id); if (!p) return;
+  const load = () => { ciFill({ ...p, bio: undefined }); ciFillTikTok({ title: p.ttTitle, desc: p.ttDesc, tags: p.ttTags }); };
+  if (b.dataset.act === "load") { load(); toast(`« ${p.name} » chargé : modifie puis applique`); }
+  if (b.dataset.act === "del" && confirm(`Supprimer le préréglage « ${p.name} » ?`)) savePresets(list.filter(x => x !== p), "Préréglage supprimé");
+  if (b.dataset.act === "apply") {
+    load();
+    const r = await post("/api/twitch/channel", p);
+    if (!r.ok) return toast(`Twitch : ${r.error}`);
+    ciFill(r.info); S.config.liveInfo.tiktok = { title: p.ttTitle, desc: p.ttDesc, tags: p.ttTags };
+    toast(p.ttTitle ? `« ${p.name} » appliqué sur Twitch · pense à coller le titre TikTok` : `« ${p.name} » appliqué sur Twitch`);
+  }
+};
+$("ciPresetSave").onclick = () => {
+  const name = $("ciPresetName").value.trim();
+  if (!name) return toast("Donne un nom au préréglage");
+  const list = [...(S.config.liveInfo?.presets || [])].filter(x => x.name.toLowerCase() !== name.toLowerCase());
+  const t = ciTikTok();
+  list.push({ id: Math.random().toString(36).slice(2, 10), name, ...ciFields(), ttTitle: t.title, ttDesc: t.desc, ttTags: t.tags });
+  $("ciPresetName").value = "";
+  savePresets(list, `Préréglage « ${name} » enregistré`);
+};
+addEventListener("bl-tab", e => { if (e.detail === "infos") loadLiveInfo(); });
+
 // ---------- Mises à jour ----------
 let reloadPlanned = false;
 function renderUpdate(u) {
@@ -661,6 +793,7 @@ function live() {
     if (m.kind === "game") renderGame(m.state);
     if (m.kind === "update") renderUpdate(m.update);
     if (m.kind === "log") addLogLine(m.log);
+    if (m.kind === "liveinfo" && document.querySelector("#tab-infos.on")) { ciFill(m.info); ciFillTikTok(m.tiktok); }
     if (m.kind === "action") dispatchEvent(new CustomEvent("bl-action", { detail: m }));
   };
   ws.onclose = () => setTimeout(live, 3000);

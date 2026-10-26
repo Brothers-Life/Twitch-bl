@@ -3,7 +3,8 @@
 // le bot peut écrire dans le chat et les alertes follow/sub/bits/raid s'activent.
 const WebSocket = require("ws");
 
-const SCOPES = ["chat:read", "chat:edit", "moderator:read:followers", "channel:read:subscriptions", "bits:read"];
+// channel:manage:broadcast (titre, jeu, tags, langue) et user:edit (bio) : onglet « Infos du live »
+const SCOPES = ["chat:read", "chat:edit", "moderator:read:followers", "channel:read:subscriptions", "bits:read", "channel:manage:broadcast", "user:edit"];
 
 class Twitch {
   constructor(hub) {
@@ -40,6 +41,7 @@ class Twitch {
         const v = await (await fetch("https://id.twitch.tv/oauth2/validate", { headers: { Authorization: `OAuth ${this.cfg.token}` } })).json();
         if (!v.user_id) throw new Error("jeton expiré");
         this.user = { id: v.user_id, login: v.login };
+        this.scopes = v.scopes || [];
       } catch (e) {
         this.user = null;
         this.setStatus("events", "error", `Reconnecte-toi à Twitch (${e.message})`);
@@ -153,6 +155,44 @@ class Twitch {
       case "channel.cheer": return E({ type: "bits", user: e.is_anonymous ? "Anonyme" : e.user_name, amount: e.bits, message: e.message });
       case "channel.raid": return E({ type: "raid", user: e.from_broadcaster_user_name, amount: e.viewers });
     }
+  }
+
+  // ---------- infos de la chaîne (onglet « Infos du live ») ----------
+  canEdit() { return !!this.user && (this.scopes || []).includes("channel:manage:broadcast"); }
+
+  async channelInfo() {
+    if (!this.user) throw new Error("connecte-toi à Twitch (onglet Connexions)");
+    const [ch, us] = await Promise.all([this.helix("GET", `channels?broadcaster_id=${this.user.id}`), this.helix("GET", `users?id=${this.user.id}`)]);
+    const c = ch.data?.[0] || {};
+    return { title: c.title || "", gameId: c.game_id || "", gameName: c.game_name || "", tags: c.tags || [], language: c.broadcaster_language || "fr",
+      bio: us.data?.[0]?.description || "", canEdit: this.canEdit(), canBio: (this.scopes || []).includes("user:edit") };
+  }
+
+  async searchCategories(q) {
+    if (!this.user || !q) return [];
+    const r = await this.helix("GET", `search/categories?first=12&query=${encodeURIComponent(q)}`);
+    return (r.data || []).map(g => ({ id: g.id, name: g.name, art: String(g.box_art_url || "").replace("{width}x{height}", "52x72") }));
+  }
+
+  // { title, gameId, gameName, tags, language, bio } : seuls les champs fournis sont modifiés
+  async setChannel(p) {
+    if (!this.canEdit()) throw new Error("reconnecte-toi à Twitch (onglet Connexions) pour autoriser la modification du titre");
+    const body = {};
+    if (typeof p.title === "string") body.title = p.title.slice(0, 140);
+    let gameId = p.gameId;
+    // jeu tapé sans choisir dans la liste : on prend la catégorie qui porte exactement ce nom (sinon la première trouvée)
+    if (!gameId && p.gameName) {
+      const found = await this.searchCategories(p.gameName);
+      gameId = (found.find(g => g.name.toLowerCase() === p.gameName.toLowerCase()) || found[0])?.id;
+      if (!gameId) throw new Error(`catégorie « ${p.gameName} » introuvable`);
+    }
+    if (gameId) body.game_id = gameId;
+    // tags Twitch : 10 maximum, 25 caractères, lettres et chiffres uniquement
+    if (Array.isArray(p.tags)) body.tags = [...new Set(p.tags.map(t => String(t).replace(/[^\p{L}\p{N}]/gu, "").slice(0, 25)).filter(Boolean))].slice(0, 10);
+    if (p.language) body.broadcaster_language = p.language;
+    if (Object.keys(body).length) await this.helix("PATCH", `channels?broadcaster_id=${this.user.id}`, body);
+    if (typeof p.bio === "string" && (this.scopes || []).includes("user:edit")) await this.helix("PUT", `users?description=${encodeURIComponent(p.bio.slice(0, 300))}`);
+    return this.channelInfo();
   }
 
   async pollViewers() {
