@@ -120,6 +120,53 @@
   .ci-preset:last-child { border-bottom: 0; }
   .ci-preset .meta { flex: 1; min-width: 0; }
   .ci-preset .meta small { display: block; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  input[type=date], input[type=time] { background: var(--field, #0d0a09); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-height: 34px; color-scheme: dark; flex: 1; }
+  .hs-chart { display: flex; align-items: flex-end; gap: 6px; height: 190px; padding-top: 18px; overflow-x: auto; }
+  .hs-bar { flex: 1 0 26px; max-width: 54px; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
+  .hs-bar .col { width: 100%; border-radius: 6px 6px 2px 2px; position: relative; background: linear-gradient(var(--hi, #fae664), var(--acc, #de9425)); min-height: 3px; }
+  .hs-bar .col i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 0 0 2px 2px; background: rgba(255,255,255,.35); }
+  .hs-bar b { font-size: 11px; font-variant-numeric: tabular-nums; }
+  .hs-bar small { font-size: 10.5px; color: var(--mute); white-space: nowrap; }
+  .pl-item, .mm-item, .rw-item { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .pl-item:last-child, .mm-item:last-child, .rw-item:last-child { border-bottom: 0; }
+  .pl-item .when { min-width: 132px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pl-item .meta, .mm-item .meta { flex: 1; min-width: 160px; }
+  .pl-item small, .mm-item small { display: block; color: var(--mute); }
+  .mm-item video { width: 90px; height: 160px; object-fit: cover; border-radius: 8px; background: #000; }
+  .mm-item a { color: var(--hi, #fae664); }
+  .moment-card { display: block; }
+  .big-btn { min-height: 44px !important; padding: 8px 22px !important; font-size: 15px; }
+  .rw-item .rw-name { flex: 1 1 200px; font-weight: 600; }
+  .rw-item .rw-name small { color: var(--mute); font-weight: 400; margin-left: 6px; }
+  .rw-item select, .rw-item input { flex: 0 1 200px; }
+  .vote { margin: 8px 0; }
+  .vote .l { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+  .vote .b { height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 3px; }
+  .vote .b i { display: block; height: 100%; background: var(--acc, #de9425); transition: width .5s; }
+  .health { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; margin: 10px 0 0; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .health > div { background: var(--panel); padding: 10px 14px; min-width: 0; }
+  .health span { display: block; color: var(--mute); font-size: 12px; white-space: nowrap; }
+  .health b { display: block; font-size: 19px; font-variant-numeric: tabular-nums; font-stretch: condensed; }
+  .health .warn b { color: var(--warn); } .health .bad b { color: var(--ko); }
+  .health svg { width: 100%; height: 22px; display: block; margin-top: 2px; }
+  .health-msg { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--ko) 45%, transparent);
+    background: color-mix(in srgb, var(--ko) 12%, transparent); color: #ffd0d1; }
+  @media (max-width: 900px) { .health { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .wizard { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.72); backdrop-filter: blur(4px); }
+  .wizard[hidden] { display: none; }
+  .wz-box { width: min(620px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 22px 24px; border-radius: 16px; border: 1px solid var(--line);
+    background: var(--panel); box-shadow: 0 30px 80px rgba(0,0,0,.6); animation: wzIn .25s ease-out; }
+  @keyframes wzIn { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+  .wz-box h2 { margin: 14px 0 8px; font-size: 24px; font-stretch: condensed; }
+  .wz-steps { display: flex; gap: 6px; }
+  .wz-steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+  .wz-steps i.on { background: var(--acc, #de9425); }
+  .wz-foot { display: flex; gap: 8px; align-items: center; margin-top: 18px; flex-wrap: wrap; }
+  .health-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--mute); }
+  .health-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .health-chip.warn::before { background: var(--warn); } .health-chip.bad { color: #fff; border-color: color-mix(in srgb, var(--ko) 55%, transparent); }
+  .health-chip.bad::before { background: var(--ko); box-shadow: 0 0 8px var(--ko); }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 
   /* --- configurateur OBS --- */
@@ -363,6 +410,7 @@
   .tag.bot { background: var(--acc); color: var(--on-acc); }
 
   /* ===== DA « régie » : pupitre de régie TV, touches en relief, rails de sections ===== */
+  [hidden] { display: none !important; }
   html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--acc) 30%, #3a3d45) transparent; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--acc) 30%, #3a3d45); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
@@ -465,15 +513,20 @@
 <nav>
   <span class="grp">Live</span>
   <button data-tab="stats" title="Tableau de bord" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Tableau de bord</span></button>
+  <button data-tab="history" title="Historique"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span>Historique</span></button>
   <button data-tab="scenes" title="Scènes"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg><span>Scènes</span></button>
   <button data-tab="diffusion" title="Diffusion"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg><span>Diffusion</span></button>
   <button data-tab="infos" title="Infos du live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="16" r="3"/></svg><span>Infos du live</span></button>
+  <button data-tab="planning" title="Planning"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3"/></svg><span>Planning</span></button>
+  <button data-tab="clips" title="Clips"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v12H4z"/><path d="M4 8l3-4h3l-3 4M11 8l3-4h3l-3 4M10 12l5 2.5-5 2.5z"/></svg><span>Clips</span></button>
   <button data-tab="musique" title="Musique"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span>Musique</span></button>
   <button data-tab="audio" title="Audio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>Audio</span></button>
   <button data-tab="sons" title="Sons"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M15 14v5M17.5 15.5v2M13 16v1M20 16v1"/></svg><span>Sons</span></button>
   <button data-tab="chat" title="Chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Chat</span></button>
   <span class="sep"></span><span class="grp">Communauté</span>
   <button data-tab="alerts" title="Alertes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg><span>Alertes</span></button>
+  <button data-tab="interact" title="Interactions Twitch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg><span>Interactions Twitch</span></button>
+  <button data-tab="mod" title="Modération"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Modération</span></button>
   <button data-tab="bot" title="Bot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9.5 13h.01M14.5 13h.01"/></svg><span>Bot</span></button>
   <button data-tab="games" title="Mini-jeux"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10a5 5 0 0 1 5 5 3 3 0 0 1-5.4 1.8L15 13H9l-1.6 1.8A3 3 0 0 1 2 13a5 5 0 0 1 5-5zM7 10.5v3M5.5 12h3M16 11h.01M18 13h.01"/></svg><span>Mini-jeux</span></button>
   <button data-tab="board" title="Classement"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg><span>Classement</span></button>
@@ -805,6 +858,7 @@
 
   <!-- ======== STATS ======== -->
   <section id="tab-stats" class="on">
+    <div id="healthWrap" hidden><div class="health" id="health"></div><div class="health-msg" id="healthMsg" hidden></div><div style="height:10px"></div></div>
     <div class="hero">
       <div class="hero-main"><div class="lbl">Spectateurs en ce moment</div><div class="big" id="hViewers">0</div>
         <div class="split" id="hSplit"></div><div class="splitlegend" id="hLegend"></div></div>
@@ -990,6 +1044,101 @@ Non</textarea>
     </div>
   </section>
 
+  <section id="tab-history">
+    <div class="row" style="margin-top:0"><span class="hint" id="hsState"></span><span style="flex:1"></span>
+      <label style="flex:none"><input type="checkbox" id="hsAuto"> Récap automatique sur Discord à la fin du live</label>
+      <button class="btn small" id="hsSend">Renvoyer le récap du dernier live</button></div>
+    <h3>Spectateurs par live</h3>
+    <div class="card"><div class="hs-chart" id="hsChart"></div><p class="hint" style="margin:8px 0 0">Barre pleine : pic de spectateurs · partie claire : moyenne.</p></div>
+    <h3>Tous les lives</h3>
+    <div class="card" style="overflow-x:auto"><table style="min-width:860px"><thead><tr><th>Date</th><th>Durée</th><th>Titre</th><th>Pic</th><th>Moyenne</th><th>Messages</th><th>Follows</th><th>Abos</th><th>Bits / diamants</th><th>Dons</th></tr></thead>
+      <tbody id="hsRows"></tbody></table></div>
+    <p class="hint">Un live commence et s'arrête avec la diffusion d'OBS. Les statistiques du tableau de bord repartent de zéro à chaque nouveau live.</p>
+  </section>
+
+  <section id="tab-planning">
+    <div class="cols">
+      <div class="card"><h3>Ajouter un live</h3>
+        <div class="row"><label>Date</label><input type="date" id="plDate"></div>
+        <div class="row"><label>Heure</label><input type="time" id="plTime" value="21:00"></div>
+        <div class="row"><label>Durée</label><select id="plDur"><option value="60">1 h</option><option value="120" selected>2 h</option><option value="180">3 h</option><option value="240">4 h</option><option value="360">6 h</option></select></div>
+        <div class="row"><label>Titre</label><input type="text" id="plTitle" maxlength="140" placeholder="RP Brothers Life"></div>
+        <div class="row"><label>Jeu</label><input type="text" id="plGame" placeholder="Grand Theft Auto V"></div>
+        <div class="row"><label>Rappel Discord</label><select id="plRemind"><option value="0">Aucun</option><option value="15">15 min avant</option><option value="30">30 min avant</option>
+          <option value="60" selected>1 h avant</option><option value="120">2 h avant</option><option value="1440">La veille</option></select></div>
+        <div class="row"><label style="flex:none"><input type="checkbox" id="plWeekly"> Toutes les semaines</label></div>
+        <div class="row"><button class="btn primary" id="plAdd">Ajouter au planning</button></div></div>
+      <div class="card"><h3>Prochains lives</h3><div id="plList"></div>
+        <p class="hint">Chaque créneau est aussi ajouté au planning de ta chaîne Twitch (affiliés et partenaires).
+          Widget « Compte à rebours » avec <code>to=next</code> : il compte jusqu'au prochain live du planning.</p></div>
+    </div>
+  </section>
+
+  <section id="tab-clips">
+    <div class="card moment-card">
+      <div class="row" style="margin:0"><input type="text" id="mmDesc" placeholder="Description (facultatif) : braquage réussi, fou rire…" style="flex:1">
+        <button class="btn primary big-btn" id="mmGo">🎬 Moment fort</button></div>
+      <p class="hint" style="margin:8px 0 0">Un clic (ou la touche Stream Deck) : marqueur dans la VOD Twitch + clip Twitch + replay OBS sauvé et recadré en vertical pour TikTok / Shorts.</p>
+    </div>
+    <div class="cols">
+      <div class="card"><h3>Réglages</h3>
+        <div class="row"><label style="flex:none"><input type="checkbox" id="clVert"> Créer la version verticale (1080 × 1920)</label></div>
+        <div class="row"><label>Cadrage</label><select id="clMode"><option value="flou">Image entière sur fond flou</option><option value="recadre">Centre de l'image (plein écran)</option></select></div>
+        <div class="row"><label style="flex:none"><input type="checkbox" id="clAuto"> Démarrer le replay d'OBS au lancement du live</label></div>
+        <div class="row"><label style="flex:none"><input type="checkbox" id="clDiscord"> Poster les clips sur Discord</label></div>
+        <div class="row"><button class="btn" id="clSave">Enregistrer</button><button class="btn small" id="clipReplayOn">Activer le replay maintenant</button></div>
+        <p class="hint">Le replay doit être activé dans OBS : Paramètres → Sortie → Tampon de relecture (30 à 60 s conseillé).</p></div>
+      <div class="card"><h3>Derniers moments</h3><div id="mmList"></div></div>
+    </div>
+  </section>
+
+  <section id="tab-interact">
+    <p class="hint" style="margin-top:0">Fonctions réservées aux chaînes affiliées ou partenaires Twitch. Après la mise à jour, clique une fois sur « Reconnecter » dans Connexions.</p>
+    <h3>Points de chaîne</h3>
+    <div class="card">
+      <div class="row" style="margin-top:0"><button class="btn" id="rwLoad">Charger mes récompenses</button><span class="hint" id="rwState"></span></div>
+      <div id="rwList"></div>
+      <p class="hint">Quand un viewer échange une récompense, BL Studio lance l'action choisie. Dans les messages : {user} = viewer, {input} = texte qu'il a écrit.</p>
+    </div>
+    <div class="cols">
+      <div class="card"><h3>Sondage Twitch</h3>
+        <div class="row"><input type="text" id="poQ" maxlength="60" placeholder="Question" style="flex:1"></div>
+        <textarea id="poC" rows="3" placeholder="2 à 5 choix, un par ligne">Oui
+Non</textarea>
+        <div class="row"><label>Durée</label><select id="poD"><option value="30">30 s</option><option value="60" selected>1 min</option><option value="120">2 min</option><option value="300">5 min</option><option value="600">10 min</option></select>
+          <button class="btn primary" id="poGo">Lancer</button></div>
+        <div id="poNow"></div></div>
+      <div class="card"><h3>Prédiction Twitch</h3>
+        <div class="row"><input type="text" id="prQ" maxlength="45" placeholder="Ex. : Le braquage va réussir ?" style="flex:1"></div>
+        <textarea id="prO" rows="3" placeholder="2 à 10 issues, une par ligne">Oui
+Non</textarea>
+        <div class="row"><label>Paris ouverts</label><select id="prW"><option value="60">1 min</option><option value="120" selected>2 min</option><option value="300">5 min</option><option value="600">10 min</option></select>
+          <button class="btn primary" id="prGo">Lancer</button></div>
+        <div id="prNow"></div></div>
+    </div>
+  </section>
+
+  <section id="tab-mod">
+    <div class="cols">
+      <div class="card"><h3>Règles</h3>
+        <div class="row"><label>Modération active</label><input type="checkbox" id="mdOn"></div>
+        <div class="row"><label>Mots interdits</label><textarea id="mdWords" rows="3" placeholder="un par ligne ou séparés par des virgules"></textarea></div>
+        <div class="row"><label>Bloquer les liens</label><input type="checkbox" id="mdLinks"></div>
+        <div class="row"><label>Sites autorisés</label><input type="text" id="mdAllow"></div>
+        <div class="row"><label>Trop de majuscules</label><input type="checkbox" id="mdCaps"></div>
+        <div class="row"><label>Anti-spam</label><input type="checkbox" id="mdSpam"><span class="hint">même message 3 fois, 6 messages en 30 s, caractère répété</span></div>
+        <div class="row"><label>Abonnés épargnés</label><input type="checkbox" id="mdSubs"></div>
+        <div class="row"><label>Sanction Twitch</label><select id="mdAction"><option value="delete">Supprimer le message</option><option value="timeout">Exclure un moment</option><option value="hide">Masquer seulement</option></select></div>
+        <div class="row"><label>Durée d'exclusion (s)</label><input type="number" id="mdTime" min="1" max="1209600"></div>
+        <div class="row"><label>Prévenir dans le chat</label><input type="checkbox" id="mdWarn"></div>
+        <div class="row"><button class="btn primary" id="mdSave">Enregistrer</button></div>
+        <p class="hint">Les modérateurs et toi ne sont jamais sanctionnés. TikTok et YouTube ne laissent aucun outil externe supprimer un message :
+          il est masqué de tes overlays (chat unifié, alertes) et noté ici.</p></div>
+      <div class="card"><h3>Journal de modération</h3><div style="max-height:520px;overflow:auto"><table><thead><tr><th>Heure</th><th></th><th>Auteur</th><th>Message</th><th>Raison</th></tr></thead>
+        <tbody id="mdLog"></tbody></table></div></div>
+    </div>
+  </section>
+
   <section id="tab-conn">
     <div class="cols">
       <div class="card"><h3><span class="tag" style="background:#302e31">OBS</span> OBS Studio</h3>
@@ -1023,6 +1172,7 @@ Non</textarea>
         <div class="row"><button class="btn" id="seSave">Enregistrer</button></div>
         <p class="hint">streamelements.com → Mon compte → Chaînes → « Show secrets » → JWT Token. Ta page de don StreamElements déclenche alors les alertes.</p></div>
     </div>
+    <div class="row"><button class="btn small" id="wzRestart">Relancer l'assistant de configuration</button></div>
     <h3>Tester les alertes</h3>
     <div class="row" id="tests"></div>
     <h3>Overlays à ajouter dans OBS (source navigateur)</h3>
@@ -1040,6 +1190,15 @@ Non</textarea>
       <p class="hint">Tes réglages, jetons, points et ton logo sont conservés à chaque mise à jour.</p>
     </div>
   </section>
+<div id="wizard" class="wizard" hidden>
+  <div class="wz-box" role="dialog" aria-modal="true" aria-labelledby="wzTitle">
+    <div class="wz-steps" id="wzSteps"></div>
+    <h2 id="wzTitle"></h2>
+    <div id="wzBody"></div>
+    <div class="wz-foot"><button class="btn small" id="wzLater">Plus tard</button><span style="flex:1"></span>
+      <button class="btn" id="wzPrev">Précédent</button><button class="btn" id="wzSkip">Passer</button><button class="btn primary" id="wzNext">Suivant</button></div>
+  </div>
+</div>
 
 </main>
 </div>
@@ -1465,7 +1624,9 @@ $("ciPresetSave").onclick = () => {
   $("ciPresetName").value = "";
   savePresets(list, `Préréglage « ${name} » enregistré`);
 };
-addEventListener("bl-tab", e => { if (e.detail === "infos") { loadLiveInfo(); renderNotify(); } });
+// l'onglet mémorisé peut s'ouvrir avant le chargement de l'état du Hub
+const whenS = fn => (S ? fn() : setTimeout(() => whenS(fn), 150));
+addEventListener("bl-tab", e => { if (e.detail === "infos") whenS(() => { loadLiveInfo(); renderNotify(); }); });
 // ---- annonce de live ----
 function renderNotify() {
   const n = S.config.notify;
@@ -1482,6 +1643,236 @@ $("nfTest").onclick = async () => {
   toast(r.ok ? "Test envoyé : regarde ton Discord" : `Échec : ${r.error}`);
 };
 $("nfClear").onclick = () => { if (confirm("Effacer tous les webhooks enregistrés ?")) saveSection("notify", { clearUrls: true }, "Webhooks effacés").then(renderNotify); };
+
+// ---------- Historique des lives ----------
+const fmtMin = m => `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+async function loadHistory() {
+  const r = await (await fetch("/api/history")).json();
+  $("hsAuto").checked = S.config.notify.recap !== false;
+  $("hsState").textContent = r.current ? `Live en cours depuis ${new Date(r.current.start).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}` : `${r.lives.length} live(s) enregistré(s)`;
+  renderHistory(r.lives);
+}
+function renderHistory(lives) {
+  const last = lives.slice(0, 24).reverse(), max = Math.max(1, ...last.map(l => l.peak));
+  $("hsChart").innerHTML = last.map(l => `<div class="hs-bar" title="${esc(l.title || "")}"><b>${l.peak}</b>
+    <div class="col" style="height:${Math.max(2, l.peak / max * 100)}%"><i style="height:${l.peak ? l.avg / l.peak * 100 : 0}%"></i></div>
+    <small>${new Date(l.start).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })}</small></div>`).join("")
+    || `<p class="hint">Aucun live terminé pour l'instant : le premier récap arrivera à la fin de ton prochain live.</p>`;
+  $("hsRows").innerHTML = lives.map(l => `<tr><td>${new Date(l.start).toLocaleString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
+    <td>${fmtMin(l.duration)}</td><td>${esc(l.title || "—")}${l.game ? `<br><small class="hint">${esc(l.game)}</small>` : ""}</td><td><b>${l.peak}</b></td><td>${l.avg}</td>
+    <td>${l.messages}</td><td>${l.follows}</td><td>${l.subs}</td><td>${l.bits} / ${l.diamonds}</td><td>${l.donations} €</td></tr>`).join("")
+    || `<tr><td colspan="10" class="hint">Rien pour l'instant.</td></tr>`;
+}
+$("hsAuto").onchange = () => saveSection("notify", { recap: $("hsAuto").checked }, $("hsAuto").checked ? "Récap automatique activé" : "Récap automatique désactivé");
+$("hsSend").onclick = async () => { const r = await post("/api/history/send", { index: 0 }); toast(r.ok ? "Récap envoyé sur Discord" : `Échec : ${r.error}`); };
+
+// ---------- Planning ----------
+async function loadPlanning() {
+  if (!$("plDate").value) $("plDate").value = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const r = await (await fetch("/api/schedule")).json();
+  renderPlanning(r.items);
+}
+function renderPlanning(items) {
+  $("plList").innerHTML = items.map(i => `<div class="pl-item"><div class="when">${new Date(i.at).toLocaleString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</div>
+    <div class="meta"><b>${esc(i.title || "Live")}</b><small>${[i.game, fmtMin(i.duration), i.weekly && "chaque semaine", i.remind && `rappel ${i.remind >= 60 ? i.remind / 60 + " h" : i.remind + " min"} avant`, i.twitchId && "sur Twitch"].filter(Boolean).map(esc).join(" · ")}</small></div>
+    <button class="btn small danger" data-del="${esc(i.id)}">Supprimer</button></div>`).join("") || `<p class="hint">Aucun live prévu. Ajoute ton prochain créneau à gauche.</p>`;
+}
+$("plList").onclick = async e => {
+  const b = e.target.closest("[data-del]"); if (!b || !confirm("Supprimer ce live du planning ?")) return;
+  await post("/api/schedule", { action: "remove", id: b.dataset.del }); loadPlanning(); toast("Live retiré du planning");
+};
+$("plAdd").onclick = async () => {
+  const start = new Date(`${$("plDate").value}T${$("plTime").value || "21:00"}`);
+  if (isNaN(start)) return toast("Choisis une date et une heure");
+  const r = await post("/api/schedule", { action: "add", item: { start: start.toISOString(), duration: +$("plDur").value, title: $("plTitle").value.trim(),
+    game: $("plGame").value.trim(), weekly: $("plWeekly").checked, remind: +$("plRemind").value } });
+  if (!r.ok) return toast(r.error);
+  loadPlanning(); toast(`Live ajouté (${r.twitch})`);
+};
+
+// ---------- Clips / moments forts ----------
+function momentHtml(m) {
+  return `<div class="mm-item" data-id="${esc(m.id)}">${m.vertical ? `<video src="/${esc(m.vertical)}" muted loop playsinline preload="metadata" onmouseenter="this.play()" onmouseleave="this.pause()"></video>` : ""}
+    <div class="meta"><b>${esc(m.desc || "Moment fort")}</b><small>${new Date(m.t).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${m.marker ? ` · marqueur VOD à ${m.marker}` : ""}</small>
+      <small>${[m.clip && `<a href="${esc(m.clip)}" target="_blank" rel="noopener">Clip Twitch</a>`, m.clipEdit && `<a href="${esc(m.clipEdit)}" target="_blank" rel="noopener">Modifier le clip</a>`,
+        m.vertical && `<a href="/${esc(m.vertical)}" download>Télécharger la version verticale</a>`, m.replay && !m.vertical && !m.errors.length && "version verticale en cours…"].filter(Boolean).join(" · ")}</small>
+      ${m.errors.length ? `<small style="color:var(--warn)">${m.errors.map(esc).join(" · ")}</small>` : ""}</div></div>`;
+}
+let MOMENTS = [];
+const renderMoments = () => $("mmList").innerHTML = MOMENTS.map(momentHtml).join("") || `<p class="hint">Aucun moment pour l'instant.</p>`;
+async function loadClips() {
+  const c = S.config.clips;
+  $("clVert").checked = c.vertical; $("clMode").value = c.mode; $("clAuto").checked = c.autoReplay; $("clDiscord").checked = c.discord;
+  MOMENTS = (await (await fetch("/api/moments")).json()).list; renderMoments();
+}
+$("clSave").onclick = () => saveSection("clips", { vertical: $("clVert").checked, mode: $("clMode").value, autoReplay: $("clAuto").checked, discord: $("clDiscord").checked }, "Réglages des clips enregistrés");
+$("mmGo").onclick = async () => {
+  $("mmGo").disabled = true;
+  const r = await post("/api/moment", { desc: $("mmDesc").value.trim() });
+  $("mmGo").disabled = false; $("mmDesc").value = "";
+  toast(r.moment?.errors?.length ? `Moment noté (${r.moment.errors[0]})` : "Moment fort enregistré");
+};
+
+// ---------- Interactions Twitch ----------
+const RW_ACTIONS = { "": "Aucune action", sound: "Jouer un son", wheel: "Faire tourner une roue", dice: "Lancer les dés", scene: "Changer de scène",
+  counter: "Compteur +1", say: "Message dans le chat", moment: "Moment fort (clip)", test: "Alerte" };
+let RW_LIB = { sounds: [] };
+function rwParam(action, params = {}) {
+  const sel = (opts, cur) => `<select class="rwp">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  if (action === "sound") return sel(RW_LIB.sounds.map(s => [s.file, s.name]), params.file);
+  if (action === "wheel") return sel((S.config.games.wheels || []).map(w => [w.id, w.name]), params.id);
+  if (action === "dice") return sel([["1x6", "1 d6"], ["2x6", "2 d6"], ["1x20", "1 d20"], ["1x100", "1 d100"]], `${params.n || 1}x${params.faces || 6}`);
+  if (action === "scene") return typeof scenes !== "undefined" && scenes.length ? sel(scenes.map(n => [n, n]), params.name) : `<input type="text" class="rwp" placeholder="Nom de la scène" value="${esc(params.name || "")}">`;
+  if (action === "counter") return sel(Object.entries(S.config.counters || {}).map(([id, c]) => [id, c.label]), params.id);
+  if (action === "say") return `<input type="text" class="rwp" placeholder="Merci {user} !" value="${esc(params.text || "")}">`;
+  if (action === "test") return sel([["follow", "Follow"], ["sub", "Abonnement"], ["bits", "Bits"], ["raid", "Raid"], ["donation", "Don"]], params.type);
+  return "";
+}
+function rwParams(action, el) {
+  const v = el?.value || "";
+  return { sound: { file: v }, wheel: { id: v }, dice: { n: +v.split("x")[0] || 1, faces: +v.split("x")[1] || 6 }, scene: { name: v }, counter: { id: v, d: 1 },
+    say: { text: v }, moment: { desc: "{user} : {input}" }, test: { type: v } }[action] || {};
+}
+async function loadRewards() {
+  $("rwState").textContent = "Chargement…";
+  const [r, lib] = await Promise.all([(await fetch("/api/twitch/rewards")).json(), fetch("/api/library").then(x => x.json()).catch(() => ({ sounds: [] }))]);
+  RW_LIB = lib;
+  if (!r.ok) { $("rwState").textContent = r.error; $("rwList").innerHTML = ""; return; }
+  $("rwState").textContent = `${r.data.length} récompense(s)`;
+  const map = S.config.interact.rewards || {};
+  $("rwList").innerHTML = r.data.map(x => { const m = map[x.id] || {}; return `<div class="rw-item" data-id="${esc(x.id)}" data-title="${esc(x.title)}">
+    <div class="rw-name"><span style="color:${esc(x.color)}">●</span> ${esc(x.title)}<small>${x.cost} pts</small></div>
+    <select class="rwa">${Object.entries(RW_ACTIONS).map(([v, l]) => `<option value="${v}" ${v === (m.action || "") ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <span class="rwpw">${rwParam(m.action, m.params)}</span></div>`; }).join("") || `<p class="hint">Aucune récompense : crée-les sur Twitch (Tableau de bord du créateur → Points de chaîne).</p>`;
+}
+function saveRewards() {
+  const rewards = {};
+  $("rwList").querySelectorAll(".rw-item").forEach(row => {
+    const action = row.querySelector(".rwa").value;
+    if (action) rewards[row.dataset.id] = { title: row.dataset.title, action, params: rwParams(action, row.querySelector(".rwp")) };
+  });
+  S.config.interact.rewards = rewards;
+  return post("/api/config", { section: "interact", data: { rewards } }).then(() => toast("Récompenses enregistrées"));
+}
+$("rwLoad").onclick = loadRewards;
+$("rwList").onchange = e => {
+  const row = e.target.closest(".rw-item"); if (!row) return;
+  if (e.target.classList.contains("rwa")) row.querySelector(".rwpw").innerHTML = rwParam(e.target.value, {});
+  saveRewards();
+};
+const voteBars = (items, key) => { const tot = items.reduce((a, o) => a + (o[key] || 0), 0) || 1;
+  return items.map(o => `<div class="vote"><div class="l"><span>${esc(o.title)}</span><span>${o[key] || 0}${key === "channel_points" ? " pts" : ""}</span></div><div class="b"><i style="width:${(o[key] || 0) / tot * 100}%"></i></div></div>`).join(""); };
+let POLL = null, PRED = null;
+async function refreshInteract() {
+  const [p, d] = await Promise.all([fetch("/api/twitch/poll").then(r => r.json()), fetch("/api/twitch/prediction").then(r => r.json())]);
+  POLL = p.data; PRED = d.data;
+  $("poNow").innerHTML = !p.ok ? `<p class="hint">${esc(p.error)}</p>` : POLL ? `<p class="hint">${esc(POLL.title)} — ${POLL.status === "ACTIVE" ? "en cours" : "terminé"}</p>${voteBars(POLL.choices, "votes")}
+    ${POLL.status === "ACTIVE" ? `<button class="btn small danger" id="poEnd">Terminer maintenant</button>` : ""}` : "";
+  const st = { ACTIVE: "paris ouverts", LOCKED: "paris fermés : choisis le gagnant", RESOLVED: "terminée", CANCELED: "annulée" };
+  $("prNow").innerHTML = !d.ok ? `<p class="hint">${esc(d.error)}</p>` : PRED ? `<p class="hint">${esc(PRED.title)} — ${st[PRED.status] || PRED.status}</p>${voteBars(PRED.outcomes, "channel_points")}
+    ${["ACTIVE", "LOCKED"].includes(PRED.status) ? `<div class="row">${PRED.status === "ACTIVE" ? `<button class="btn small" data-pr="lock">Fermer les paris</button>` : ""}
+      ${PRED.outcomes.map(o => `<button class="btn small primary" data-pr="resolve" data-win="${esc(o.id)}">« ${esc(o.title)} » gagne</button>`).join("")}
+      <button class="btn small danger" data-pr="cancel">Annuler (rembourse)</button></div>` : ""}` : "";
+}
+const lines = id => $(id).value.split("\n").map(x => x.trim()).filter(Boolean);
+$("poGo").onclick = async () => {
+  const r = await post("/api/twitch/poll", { action: "start", title: $("poQ").value.trim() || "Sondage", choices: lines("poC"), duration: +$("poD").value });
+  toast(r.ok ? "Sondage lancé sur Twitch" : r.error); refreshInteract();
+};
+$("prGo").onclick = async () => {
+  const r = await post("/api/twitch/prediction", { action: "start", title: $("prQ").value.trim() || "Prédiction", outcomes: lines("prO"), window: +$("prW").value });
+  toast(r.ok ? "Prédiction lancée sur Twitch" : r.error); refreshInteract();
+};
+$("poNow").onclick = async e => { if (e.target.id !== "poEnd") return; const r = await post("/api/twitch/poll", { action: "end", id: POLL.id }); toast(r.ok ? "Sondage terminé" : r.error); refreshInteract(); };
+$("prNow").onclick = async e => {
+  const b = e.target.closest("[data-pr]"); if (!b) return;
+  if (b.dataset.pr === "cancel" && !confirm("Annuler la prédiction ? Les points sont rendus.")) return;
+  const r = await post("/api/twitch/prediction", { action: b.dataset.pr, id: PRED.id, winner: b.dataset.win });
+  toast(r.ok ? "Prédiction mise à jour" : r.error); refreshInteract();
+};
+let interactTimer;
+addEventListener("bl-tab", e => {
+  clearInterval(interactTimer);
+  if (e.detail === "interact") { refreshInteract(); interactTimer = setInterval(refreshInteract, 4000); }
+  if (e.detail === "history") whenS(loadHistory);
+  if (e.detail === "planning") loadPlanning();
+  if (e.detail === "clips") whenS(loadClips);
+  if (e.detail === "mod") whenS(loadMod);
+});
+
+// ---------- Modération ----------
+const modRow = m => `<tr><td>${new Date(m.t).toLocaleTimeString("fr-FR")}</td><td>${tag(m.platform)}</td><td>${esc(m.user)}</td><td>${esc(m.message)}</td>
+  <td>${esc(m.reason)}<br><small class="hint">${m.action === "timeout" ? `exclu ${m.duration} s` : m.action === "delete" ? "supprimé" : "masqué"}</small></td></tr>`;
+async function loadMod() {
+  const c = S.config.moderation;
+  $("mdOn").checked = c.enabled; $("mdWords").value = c.words; $("mdLinks").checked = c.links; $("mdAllow").value = c.allowLinks; $("mdCaps").checked = c.caps;
+  $("mdSpam").checked = c.spam; $("mdSubs").checked = c.exemptSubs; $("mdAction").value = c.action; $("mdTime").value = c.timeout; $("mdWarn").checked = c.warn;
+  const r = await (await fetch("/api/moderation")).json();
+  $("mdLog").innerHTML = r.log.map(modRow).join("") || `<tr><td colspan="5" class="hint">Aucune sanction.</td></tr>`;
+}
+$("mdSave").onclick = () => saveSection("moderation", { enabled: $("mdOn").checked, words: $("mdWords").value, links: $("mdLinks").checked, allowLinks: $("mdAllow").value.trim(),
+  caps: $("mdCaps").checked, spam: $("mdSpam").checked, exemptSubs: $("mdSubs").checked, action: $("mdAction").value, timeout: +$("mdTime").value || 60, warn: $("mdWarn").checked },
+  $("mdOn").checked ? "Modération active" : "Modération enregistrée (désactivée)");
+
+// ---------- Assistant de premier lancement ----------
+const WZ = [
+  { title: "Bienvenue dans BL Studio 👋", body: `<p class="hint">En 5 étapes, ta chaîne est prête : nom, OBS, Twitch, TikTok / YouTube et Discord. Tu pourras tout modifier ensuite.</p>
+      <div class="row"><label>Nom de la chaîne</label><input type="text" id="wzName"></div>
+      <div class="row"><label>Slogan</label><input type="text" id="wzTag" placeholder="Lives RP FiveM"></div>`,
+    load: () => { $("wzName").value = S.config.brand.name === "Ma chaîne" ? "" : S.config.brand.name; $("wzTag").value = S.config.brand.tagline || ""; },
+    save: () => $("wzName").value.trim() && saveSection("brand", { name: $("wzName").value.trim(), tagline: $("wzTag").value.trim() }, "Identité enregistrée") },
+  { title: "Connecter OBS", body: `<p class="hint">Dans OBS : <b>Outils → Paramètres du serveur WebSocket</b> → coche « Activer le serveur WebSocket », puis « Afficher les infos de connexion » et copie le mot de passe ici.</p>
+      <div class="row"><label>Mot de passe</label><input type="password" id="wzPwd" autocomplete="off"></div>
+      <div class="row"><label>Port</label><input type="number" id="wzPort" value="4455"></div>
+      <div class="row"><button class="btn" id="wzObs">Connecter OBS</button><span class="hint" id="wzObsState"></span></div>`,
+    load: () => {
+      $("wzObsState").textContent = document.body.classList.contains("obs-on") ? "OBS est connecté ✔" : "";
+      $("wzObs").onclick = () => {
+        if (!$("pwd")) return toast("Ouvre BL Studio depuis OBS pour connecter OBS");
+        $("pwd").value = $("wzPwd").value; $("port").value = $("wzPort").value || 4455; $("connect").click();
+        $("wzObsState").textContent = "Connexion…";
+        setTimeout(() => $("wzObsState").textContent = document.body.classList.contains("obs-on") ? "OBS est connecté ✔" : "Pas encore connecté : vérifie le mot de passe", 2500);
+      };
+    } },
+  { title: "Twitch", body: `<div class="row"><label>Pseudo de la chaîne</label><input type="text" id="wzTw" placeholder="ton_pseudo"></div>
+      <p class="hint">Puis connecte ton compte : chat, alertes, titre du live, clips, sondages… Une page Twitch s'ouvre, accepte et reviens ici.</p>
+      <div class="row"><button class="btn" id="wzTwSave">Enregistrer</button><a class="btn primary" href="/api/twitch/auth" target="_blank" rel="noopener" id="wzTwLogin">Se connecter à Twitch</a></div>`,
+    load: () => { $("wzTw").value = S.config.twitch.channel || ""; $("wzTwSave").onclick = () => saveSection("twitch", { channel: $("wzTw").value.trim() }, "Twitch enregistré"); },
+    save: () => $("wzTw").value.trim() && saveSection("twitch", { channel: $("wzTw").value.trim() }, "Twitch enregistré") },
+  { title: "TikTok et YouTube", body: `<p class="hint">Facultatif : le chat, les cadeaux et les spectateurs de ces plateformes arrivent dans BL Studio.</p>
+      <div class="row"><label>Pseudo TikTok</label><input type="text" id="wzTt" placeholder="@ton_pseudo"></div>
+      <div class="row"><label>Chaîne YouTube</label><input type="text" id="wzYt" placeholder="@ta_chaine"></div>`,
+    load: () => { $("wzTt").value = S.config.tiktok.username || ""; $("wzYt").value = S.config.youtube.channel || ""; },
+    save: async () => {
+      if ($("wzTt").value.trim()) await saveSection("tiktok", { username: $("wzTt").value.trim() }, "TikTok enregistré");
+      if ($("wzYt").value.trim()) await saveSection("youtube", { channel: $("wzYt").value.trim() }, "YouTube enregistré");
+    } },
+  { title: "Discord", body: `<p class="hint">Facultatif : annonce automatique de chaque live, récap de fin de live et rappels du planning.
+      Discord → Paramètres du salon → Intégrations → Webhooks → Nouveau webhook → Copier l'URL.</p>
+      <div class="row"><label>URL du webhook</label><input type="text" id="wzHook" placeholder="https://discord.com/api/webhooks/…"></div>`,
+    save: () => $("wzHook").value.trim() && saveSection("notify", { urls: $("wzHook").value.trim(), enabled: true }, "Discord enregistré") },
+  { title: "C'est prêt 🎉", body: `<p class="hint">Pour démarrer : bouton <b>Lancer le live</b> en haut à droite. Pense aussi à :</p>
+      <ul class="hint"><li><b>Scènes</b> : vérifie tes scènes et leurs jumelles verticales.</li><li><b>Alertes</b> et <b>Widgets</b> : boutons « Tester » pour voir le rendu.</li>
+      <li><b>Stream Deck</b> : copie les URL des touches.</li><li><b>Journal</b> : en cas de souci, copie-le et envoie-le.</li></ul>` },
+];
+let wzStep = 0;
+function wzShow(i) {
+  wzStep = Math.max(0, Math.min(WZ.length - 1, i));
+  const st = WZ[wzStep];
+  $("wzSteps").innerHTML = WZ.map((_, k) => `<i class="${k <= wzStep ? "on" : ""}"></i>`).join("");
+  $("wzTitle").textContent = st.title; $("wzBody").innerHTML = st.body; st.load?.();
+  $("wzPrev").hidden = wzStep === 0; $("wzSkip").hidden = wzStep === WZ.length - 1 || wzStep === 0;
+  $("wzNext").textContent = wzStep === WZ.length - 1 ? "Terminer" : "Suivant";
+  $("wizard").hidden = false;
+  $("wzBody").querySelector("input")?.focus();
+}
+function wzClose(done) { $("wizard").hidden = true; if (done) post("/api/setup/done", { done: true }); }
+$("wzNext").onclick = async () => { await WZ[wzStep].save?.(); if (wzStep === WZ.length - 1) return wzClose(true); wzShow(wzStep + 1); };
+$("wzPrev").onclick = () => wzShow(wzStep - 1);
+$("wzSkip").onclick = () => wzShow(wzStep + 1);
+$("wzLater").onclick = () => wzClose(false);
+$("wizard").addEventListener("keydown", e => { if (e.key === "Escape") wzClose(false); });
+$("wzRestart").onclick = () => wzShow(0);
 
 // ---------- Mises à jour ----------
 let reloadPlanned = false;
@@ -1519,6 +1910,7 @@ $("updBanner").onclick = () => { document.querySelector('[data-tab="conn"]').cli
 async function load() {
   S = await (await fetch("/api/state")).json();
   renderLights(S.status); renderStats(S.stats); renderAlerts(S.config.alerts); renderBot(S.config.bot);
+  if (!S.config.setup?.done && $("wizard").hidden) wzShow(0);
   renderGames(S.config.games); renderGame(S.game); renderBoard(S.leaderboard); renderConn(S.config);
   $("chat").innerHTML = ""; S.chat.forEach(addChat);
   renderUpdate(S.update);
@@ -1536,6 +1928,10 @@ function live() {
     if (m.kind === "wheels") { S.config.games.wheels = m.wheels; renderWheels(m.wheels); }
     if (m.kind === "update") renderUpdate(m.update);
     if (m.kind === "log") addLogLine(m.log);
+    if (m.kind === "history" && document.querySelector("#tab-history.on")) renderHistory(m.lives);
+    if (m.kind === "schedule" && document.querySelector("#tab-planning.on")) renderPlanning(m.items);
+    if (m.kind === "moment") { MOMENTS = [m.moment, ...MOMENTS.filter(x => x.id !== m.moment.id)]; if (document.querySelector("#tab-clips.on")) renderMoments(); }
+    if (m.kind === "modlog" && document.querySelector("#tab-mod.on")) { $("mdLog").querySelector(".hint")?.closest("tr")?.remove(); $("mdLog").insertAdjacentHTML("afterbegin", modRow(m.entry)); }
     if (m.kind === "liveinfo" && document.querySelector("#tab-infos.on")) { ciFill(m.info); ciFillTikTok(m.tiktok); }
     if (m.kind === "action") dispatchEvent(new CustomEvent("bl-action", { detail: m }));
   };
@@ -1602,6 +1998,7 @@ function connect() {
       setStatus("Connecté", true);
       
       refreshAll();
+      call("GetStreamStatus").then(s => hubPost("/api/live-state", { on: s.outputActive })).catch(() => {});
     } else if (op === 7) {
       const p = pending.get(d.requestId); pending.delete(d.requestId);
       if (!p) return;
@@ -1668,7 +2065,11 @@ function onEvent(type, data) {
   if (type === "SceneItemEnableStateChanged") renderItems();
   if (["SceneListChanged", "InputCreated", "InputRemoved", "InputNameChanged", "CurrentSceneCollectionChanged"].includes(type)) refreshAll();
   if (type === "CurrentSceneTransitionChanged") renderTransitions();
-  if (type === "StreamStateChanged") renderDests();
+  if (type === "StreamStateChanged") {
+    renderDests();
+    // début / fin de diffusion : historique et récap de fin de live côté Hub
+    if (/STARTED$|STOPPED$/.test(data.outputState || "")) hubPost("/api/live-state", { on: data.outputState.endsWith("STARTED") }).catch(() => {});
+  }
 }
 
 // ---------- Onglet Scènes ----------
@@ -2011,7 +2412,7 @@ const HUB_PAGES = { "hub:alertes": ["alertes.html", 1000, 400, {}], "hub:chat": 
 const LABELS = { w: "Type", min: "Durée (min)", done: "Texte à la fin", bar: "Barre (1/0)", label: "Libellé", date: "Date (1/0)", title: "Titre",
   sub: "Sous-titre", dot: "Point live (1/0)", logo: "Logo (1/0)", channel: "Pseudo Twitch", max: "Max", fade: "Disparition (s)", msgs: "Messages (séparés par |)",
   tag: "Étiquette", speed: "Vitesse", items: "Réseaux (RÉSEAU:pseudo|…)", every: "Rotation (s)", nom: "Nom", metier: "Métier", info: "Info", titre: "Titre",
-  cur: "Actuel", cover: "Pochette (1/0)", progress: "Progression (1/0)", source: "Source (1/0)", id: "Identifiant du compteur",
+  cur: "Actuel (source manuel)", src: "Source (follow, sub, bits, dons, diamants, raid, likes, manuel)", base: "Déjà acquis", to: "Jusqu'à (next = prochain live du planning)", cover: "Pochette (1/0)", progress: "Progression (1/0)", source: "Source (1/0)", id: "Identifiant du compteur",
   detail: "Détail par plateforme (1/0)", n: "Nombre de lignes", text: "Texte", anim: "Animation (glow, type, wave, pulse, none)", size: "Taille" };
 const DEFAULTS = {
   chat: { channel: "", max: 8, fade: 30 }, ticker: { tag: "INFO", msgs: "Bienvenue sur le live|Rejoins le serveur|N'oublie pas le follow", speed: 1 },
@@ -2019,7 +2420,7 @@ const DEFAULTS = {
   perso: { titre: "Personnage", nom: "Mon perso", metier: "Métier", info: "Ville" },
   counter: { id: "morts", label: "Morts" }, viewers: { label: "Spectateurs", detail: 1 }, uptime: { label: "En live depuis" },
   leaderboard: { title: "Top points", n: 5 }, text: { text: "Bienvenue !", anim: "glow", size: 1 },
-  goal: { label: "Objectif followers", cur: 0, max: 100 }, camframe: { nom: "" }, music: { label: "En écoute", cover: 1, progress: 1, source: 1 }, clock: { date: 1 },
+  goal: { label: "Objectif followers", src: "follow", base: 0, max: 100 }, camframe: { nom: "" }, music: { label: "En écoute", cover: 1, progress: 1, source: 1 }, clock: { date: 1 },
   badge: { title: "MA CHAÎNE", sub: "Live", dot: 1, logo: 1 }, countdown: { min: 5, done: "00:00", bar: 1 },
 };
 const SIZES = { chat: [520, 640], ticker: [1920, 70], socials: [620, 120], perso: [560, 150], goal: [600, 130], camframe: [520, 300],
@@ -2355,6 +2756,7 @@ $("goLive").onclick = async () => {
 };
 async function goLiveFlow() {
   clearTimeout(apTimer);
+  if (typeof S !== "undefined" && S?.config?.clips?.autoReplay) call("StartReplayBuffer").catch(() => {});
   if (ap.on) { await goScene(ap.start); if (ap.min > 0) await setCountdowns(ap.min); }
   await startAll();
   toast("Lancement en cours…"); setTimeout(renderDests, 2500);
@@ -3110,7 +3512,7 @@ async function renderDeck() {
   const counters = (await (await fetch(HUB + "/api/state")).json()).config.counters || {};
   const { transitions } = await call("GetSceneTransitionList").catch(() => ({ transitions: [] }));
   const groups = [
-    ["Live", [["Lancer le live (pilote automatique)", u("golive")], ["Terminer le live", u("stoplive")], ["Enregistrement marche / arrêt", u("record")], ["Sauver le replay", u("replay")]]],
+    ["Live", [["Lancer le live (pilote automatique)", u("golive")], ["Terminer le live", u("stoplive")], ["Enregistrement marche / arrêt", u("record")], ["Sauver le replay", u("replay")], ["Moment fort (marqueur + clip + replay vertical)", u("moment")]]],
     ["Scènes", scenes.map(n => [n, u("scene", { name: n })])],
     ["Audio", [...(mic ? [[`Couper / réactiver « ${mic} »`, u("togglemute", { source: mic })]] : []),
       ...inputs.filter(isAudio).filter(i => i.inputName !== mic).map(i => [`Couper / réactiver « ${i.inputName} »`, u("togglemute", { source: i.inputName })])]],
@@ -3152,9 +3554,76 @@ addEventListener("bl-action", async ev => {
       const { sceneItemEnabled } = await call("GetSceneItemEnabled", { sceneName: current, sceneItemId });
       await call("SetSceneItemEnabled", { sceneName: current, sceneItemId, sceneItemEnabled: !sceneItemEnabled });
     } else if (action === "record") await call("ToggleRecord");
-    else if (action === "replay") await call("SaveReplayBuffer");
+    else if (action === "replay") {
+      // moment fort : le Hub attend le chemin du replay pour en faire une version verticale
+      const back = body => params.moment && hubPost("/api/clip/replay", { moment: params.moment, ...body });
+      if (!(await call("GetReplayBufferStatus")).outputActive) { back({ error: "replay d'OBS inactif (onglet Clips → Activer le replay maintenant)" }); if (!params.moment) toast("Replay d'OBS inactif"); return; }
+      await call("SaveReplayBuffer");
+      if (params.moment) setTimeout(() => call("GetLastReplayBufferReplay").then(r => back({ path: r.savedReplayPath }), e => back({ error: e.message })), 2500);
+    }
   } catch (e) { toast(`Stream Deck : ${e.message}`); }
 });
+
+// ---------- Santé du stream (OBS) : débit, images perdues, CPU ; alerte dès que ça décroche ----------
+const HL = { last: null, kbps: [], net: 0, enc: 0, ren: 0, active: {}, warned: {} };
+function healthChip() {
+  let c = document.getElementById("healthChip");
+  if (!c) {
+    const pill = document.querySelector(".topbar .livepill"); if (!pill) return null;
+    c = document.createElement("button"); c.id = "healthChip"; c.className = "health-chip"; c.title = "Santé du stream";
+    c.onclick = () => document.querySelector('[data-tab="stats"]')?.click();
+    pill.before(c);
+  }
+  return c;
+}
+async function healthTick() {
+  if (!ws || ws.readyState !== 1 || !document.getElementById("health")) return;
+  let st, ss;
+  try { [st, ss] = await Promise.all([call("GetStats"), call("GetStreamStatus")]); } catch { return; }
+  const now = Date.now(), p = HL.last;
+  HL.last = { t: now, st, ss };
+  if (!p) return;
+  const dt = Math.max(0.5, (now - p.t) / 1000), live = ss.outputActive && p.ss.outputActive;
+  const pct = (a, b, a0, b0) => (b - b0 > 0 ? Math.max(0, (a - a0) / (b - b0) * 100) : 0);
+  const ema = (old, v) => old * 0.6 + v * 0.4;
+  HL.net = live ? ema(HL.net, pct(ss.outputSkippedFrames, ss.outputTotalFrames, p.ss.outputSkippedFrames, p.ss.outputTotalFrames)) : 0;
+  HL.enc = ema(HL.enc, pct(st.outputSkippedFrames, st.outputTotalFrames, p.st.outputSkippedFrames, p.st.outputTotalFrames));
+  HL.ren = ema(HL.ren, pct(st.renderSkippedFrames, st.renderTotalFrames, p.st.renderSkippedFrames, p.st.renderTotalFrames));
+  const kbps = live ? Math.max(0, (ss.outputBytes - p.ss.outputBytes) * 8 / 1000 / dt) : 0;
+  HL.kbps = [...HL.kbps, kbps].slice(-60);
+  const issues = [];
+  if (ss.outputReconnecting) issues.push(["reco", "bad", "Connexion au serveur perdue : OBS se reconnecte…"]);
+  if (live && HL.net > 2) issues.push(["net", HL.net > 8 ? "bad" : "warn", `Connexion instable : ${HL.net.toFixed(1)} % d'images perdues. Baisse le débit vidéo (Paramètres → Sortie).`]);
+  if (live && ss.outputCongestion > 0.5) issues.push(["cong", "warn", "Réseau saturé : ferme les téléchargements ou baisse le débit."]);
+  if (HL.enc > 2) issues.push(["enc", "warn", `Encodeur surchargé (${HL.enc.toFixed(1)} %) : choisis l'encodeur NVENC / AMF ou un préréglage plus rapide.`]);
+  if (HL.ren > 2) issues.push(["ren", "warn", `Rendu OBS saturé (${HL.ren.toFixed(1)} %) : le jeu prend toute la carte graphique, limite ses FPS.`]);
+  if (st.cpuUsage > 90) issues.push(["cpu", "warn", `Processeur à ${Math.round(st.cpuUsage)} %`]);
+  if (st.activeFps < 24) issues.push(["fps", "warn", `OBS tourne à ${Math.round(st.activeFps)} images/s`]);
+  // nouvelle alerte : message + journal (une fois par minute au plus pour chaque problème)
+  for (const [key, , text] of issues) {
+    if (!HL.active[key] && now - (HL.warned[key] || 0) > 60000) { HL.warned[key] = now; toast(text); hubPost("/api/log", { source: "systeme", level: "avert", text: `Santé du stream : ${text}` }).catch(() => {}); }
+  }
+  HL.active = Object.fromEntries(issues.map(i => [i[0], 1]));
+  const level = issues.some(i => i[1] === "bad") ? "bad" : issues.length ? "warn" : "";
+  const max = Math.max(1000, ...HL.kbps), spark = HL.kbps.map((v, i) => `${i * (100 / 59)},${22 - v / max * 20}`).join(" ");
+  const cell = (label, value, cls = "", extra = "") => `<div class="${cls}"><span>${label}</span><b>${value}</b>${extra}</div>`;
+  const lvl = (v, w, b) => (v >= b ? "bad" : v >= w ? "warn" : "");
+  document.getElementById("health").innerHTML =
+    cell("Débit", live ? `${Math.round(kbps).toLocaleString("fr-FR")} kb/s` : "Hors live", "", `<svg viewBox="0 0 100 22" preserveAspectRatio="none"><polyline points="${spark}" fill="none" stroke="var(--acc)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`) +
+    cell("Images perdues (réseau)", live ? `${HL.net.toFixed(1)} %` : "—", lvl(HL.net, 1, 5)) +
+    cell("Encodeur", `${HL.enc.toFixed(1)} %`, lvl(HL.enc, 1, 5)) +
+    cell("Rendu", `${HL.ren.toFixed(1)} %`, lvl(HL.ren, 1, 5)) +
+    cell("Processeur", `${Math.round(st.cpuUsage)} %`, lvl(st.cpuUsage, 80, 95)) +
+    cell("Images/s", Math.round(st.activeFps), st.activeFps < 24 ? "warn" : "");
+  document.getElementById("healthWrap").hidden = false;
+  const msg = document.getElementById("healthMsg");
+  msg.hidden = !issues.length; msg.textContent = issues.map(i => i[2]).join(" · ");
+  const chip = healthChip();
+  if (chip) { chip.className = `health-chip ${level}`; chip.textContent = level === "bad" ? "Stream en difficulté" : level ? "À surveiller" : live ? "Stream OK" : "OBS OK"; }
+}
+setInterval(healthTick, 2000);
+document.getElementById("clipReplayOn")?.addEventListener("click", () => call("StartReplayBuffer").then(() => toast("Replay d'OBS activé"),
+  e => toast(/not enabled|disabled/i.test(e.message) ? "Active d'abord le tampon de relecture dans OBS : Paramètres → Sortie" : `Replay : ${e.message}`)));
 
 // ---------- Onglets chargés à la demande (l'appli ne charge que ce qui est affiché) ----------
 const TAB_RENDER = {

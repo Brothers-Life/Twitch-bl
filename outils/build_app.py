@@ -123,6 +123,7 @@ extra_css = """
   .tag.bot { background: var(--acc); color: var(--on-acc); }
 
   /* ===== DA « régie » : pupitre de régie TV, touches en relief, rails de sections ===== */
+  [hidden] { display: none !important; }
   html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--acc) 30%, #3a3d45) transparent; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--acc) 30%, #3a3d45); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
@@ -244,6 +245,11 @@ ICONS = {
   "musique": '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
   "audio": '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
   "sons": '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M15 14v5M17.5 15.5v2M13 16v1M20 16v1"/>',
+  "history": '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  "planning": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3"/>',
+  "clips": '<path d="M4 8h16v12H4z"/><path d="M4 8l3-4h3l-3 4M11 8l3-4h3l-3 4M10 12l5 2.5-5 2.5z"/>',
+  "interact": '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
+  "mod": '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   "infos": '<path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="16" r="3"/>',
   "logs": '<path d="M4 5h16v14H4z"/><path d="M7 9l3 3-3 3M12 15h5"/>',
   "streamdeck": '<rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="6" y="8" width="3" height="3" rx=".5"/><rect x="10.5" y="8" width="3" height="3" rx=".5"/><rect x="15" y="8" width="3" height="3" rx=".5"/><rect x="6" y="13" width="3" height="3" rx=".5"/><rect x="10.5" y="13" width="3" height="3" rx=".5"/><rect x="15" y="13" width="3" height="3" rx=".5"/>',
@@ -267,8 +273,8 @@ def nb(tab, label, on=False):
             f'<svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[tab]}</svg><span>{label}</span></button>')
 nav = "\n".join([
   "<nav>",
-  '  <span class="grp">Live</span>', nb("stats", "Tableau de bord", True), nb("scenes", "Scènes"), nb("diffusion", "Diffusion"), nb("infos", "Infos du live"), nb("musique", "Musique"), nb("audio", "Audio"), nb("sons", "Sons"), nb("chat", "Chat"),
-  '  <span class="sep"></span><span class="grp">Communauté</span>', nb("alerts", "Alertes"), nb("bot", "Bot"), nb("games", "Mini-jeux"), nb("board", "Classement"),
+  '  <span class="grp">Live</span>', nb("stats", "Tableau de bord", True), nb("history", "Historique"), nb("scenes", "Scènes"), nb("diffusion", "Diffusion"), nb("infos", "Infos du live"), nb("planning", "Planning"), nb("clips", "Clips"), nb("musique", "Musique"), nb("audio", "Audio"), nb("sons", "Sons"), nb("chat", "Chat"),
+  '  <span class="sep"></span><span class="grp">Communauté</span>', nb("alerts", "Alertes"), nb("interact", "Interactions Twitch"), nb("mod", "Modération"), nb("bot", "Bot"), nb("games", "Mini-jeux"), nb("board", "Classement"),
   '  <span class="sep"></span><span class="grp">Design</span>', nb("identite", "Identité"), nb("da", "DA & animations"), nb("widgets", "Widgets"), nb("textes", "Textes"), nb("transitions", "Transitions"),
   '  <span class="sep"></span><span class="grp">Réglages</span>', nb("streamdeck", "Stream Deck"), nb("conn", "Connexions"), nb("logs", "Journal"),
   "</nav>"])

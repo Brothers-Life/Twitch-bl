@@ -4,7 +4,10 @@
 const WebSocket = require("ws");
 
 // channel:manage:broadcast (titre, jeu, tags, langue) et user:edit (bio) : onglet « Infos du live »
-const SCOPES = ["chat:read", "chat:edit", "moderator:read:followers", "channel:read:subscriptions", "bits:read", "channel:manage:broadcast", "user:edit"];
+// + points de chaîne, sondages, prédictions, clips, modération, planning
+const SCOPES = ["chat:read", "chat:edit", "moderator:read:followers", "channel:read:subscriptions", "bits:read", "channel:manage:broadcast", "user:edit",
+  "channel:read:redemptions", "channel:manage:polls", "channel:manage:predictions", "clips:edit", "moderator:manage:chat_messages",
+  "moderator:manage:banned_users", "channel:manage:schedule"];
 
 class Twitch {
   constructor(hub) {
@@ -89,7 +92,7 @@ class Twitch {
         this.hub.emit({
           type: "chat", platform: "twitch", user: tags["display-name"] || m[2], login: m[2], message: m[3],
           color: tags.color || "", mod: badges.includes("moderator") || badges.includes("broadcaster"),
-          sub: badges.includes("subscriber"),
+          sub: badges.includes("subscriber"), msgId: tags.id || "", userId: tags["user-id"] || "",
         });
         // sans EventSub (pas connecté), les bits sont détectés dans le chat ; sinon EventSub s'en charge
         if (tags.bits && !this.user) this.hub.emit({ type: "bits", platform: "twitch", user: tags["display-name"] || m[2], amount: +tags.bits, message: m[3] });
@@ -137,6 +140,7 @@ class Twitch {
       ["channel.cheer", "1", { broadcaster_user_id: id }],
       ["channel.raid", "1", { to_broadcaster_user_id: id }],
       ["stream.online", "1", { broadcaster_user_id: id }],
+      ["channel.channel_points_custom_reward_redemption.add", "1", { broadcaster_user_id: id }],
     ];
     const errors = [];
     for (const [type, version, condition] of subs) {
@@ -154,6 +158,8 @@ class Twitch {
       case "channel.subscription.message": return E({ type: "sub", user: e.user_name, tier: e.tier, months: e.cumulative_months, message: e.message?.text });
       case "channel.subscription.gift": return E({ type: "giftsub", user: e.is_anonymous ? "Anonyme" : e.user_name, amount: e.total });
       case "channel.cheer": return E({ type: "bits", user: e.is_anonymous ? "Anonyme" : e.user_name, amount: e.bits, message: e.message });
+      case "channel.channel_points_custom_reward_redemption.add":
+        return this.hub.onReward({ id: e.reward?.id, title: e.reward?.title || "", user: e.user_name, input: e.user_input || "" });
       case "stream.online": this.live = true; this.hub.notify.live("twitch", e.id); return;
       case "channel.raid": return E({ type: "raid", user: e.from_broadcaster_user_name, amount: e.viewers });
     }
@@ -196,6 +202,59 @@ class Twitch {
     if (typeof p.bio === "string" && (this.scopes || []).includes("user:edit")) await this.helix("PUT", `users?description=${encodeURIComponent(p.bio.slice(0, 300))}`);
     return this.channelInfo();
   }
+
+  // fonctions qui demandent une autorisation précise (bouton « Reconnecter » après une mise à jour)
+  need(scope) {
+    if (!this.user) throw new Error("connecte-toi à Twitch (onglet Connexions)");
+    if (!(this.scopes || []).includes(scope)) throw new Error("clique sur « Reconnecter » dans Connexions pour autoriser cette fonction");
+    return this.user.id;
+  }
+
+  // ---------- modération ----------
+  async moderate(e, action, duration, reason) {
+    const id = this.need(action === "timeout" ? "moderator:manage:banned_users" : "moderator:manage:chat_messages");
+    const q = `broadcaster_id=${id}&moderator_id=${id}`;
+    if (action === "timeout" && e.userId) return this.helix("POST", `moderation/bans?${q}`, { data: { user_id: e.userId, duration: Math.max(1, +duration || 60), reason } });
+    if (e.msgId) return this.helix("DELETE", `moderation/chat?${q}&message_id=${e.msgId}`);
+  }
+
+  // ---------- points de chaîne, sondages, prédictions ----------
+  async rewards() {
+    const id = this.need("channel:read:redemptions");
+    return (await this.helix("GET", `channel_points/custom_rewards?broadcaster_id=${id}`)).data
+      .map(r => ({ id: r.id, title: r.title, cost: r.cost, color: r.background_color, input: r.is_user_input_required }));
+  }
+  async pollCurrent() { return (await this.helix("GET", `polls?broadcaster_id=${this.need("channel:manage:polls")}&first=1`)).data?.[0] || null; }
+  async pollStart({ title, choices, duration }) {
+    const id = this.need("channel:manage:polls");
+    return (await this.helix("POST", "polls", { broadcaster_id: id, title: String(title).slice(0, 60),
+      choices: choices.slice(0, 5).map(t => ({ title: String(t).slice(0, 25) })), duration: Math.min(1800, Math.max(15, +duration || 60)) })).data?.[0];
+  }
+  async pollEnd(pollId) { return this.helix("PATCH", "polls", { broadcaster_id: this.need("channel:manage:polls"), id: pollId, status: "TERMINATED" }); }
+  async predCurrent() { return (await this.helix("GET", `predictions?broadcaster_id=${this.need("channel:manage:predictions")}&first=1`)).data?.[0] || null; }
+  async predStart({ title, outcomes, window }) {
+    const id = this.need("channel:manage:predictions");
+    return (await this.helix("POST", "predictions", { broadcaster_id: id, title: String(title).slice(0, 45),
+      outcomes: outcomes.slice(0, 10).map(t => ({ title: String(t).slice(0, 25) })), prediction_window: Math.min(1800, Math.max(30, +window || 120)) })).data?.[0];
+  }
+  async predEnd(predId, status, winner) {
+    return this.helix("PATCH", "predictions", { broadcaster_id: this.need("channel:manage:predictions"), id: predId, status, ...(winner ? { winning_outcome_id: winner } : {}) });
+  }
+
+  // ---------- clips et marqueurs (live en cours uniquement) ----------
+  async clip() { return (await this.helix("POST", `clips?broadcaster_id=${this.need("clips:edit")}`)).data?.[0]; }
+  async marker(description) { return (await this.helix("POST", "streams/markers", { user_id: this.need("channel:manage:broadcast"), description: description.slice(0, 140) })).data?.[0]; }
+
+  // ---------- planning ----------
+  async addSegment(it) {
+    const id = this.need("channel:manage:schedule");
+    const body = { start_time: new Date(it.start).toISOString(), timezone: "Europe/Paris", duration: String(it.duration), is_recurring: !!it.weekly, title: it.title || "" };
+    if (it.game) { const g = (await this.searchCategories(it.game))[0]; if (g) body.category_id = g.id; }
+    const r = await this.helix("POST", `schedule/segment?broadcaster_id=${id}`, body);
+    const t = new Date(it.start).getTime();
+    return (r.data?.segments || []).find(s => Math.abs(new Date(s.start_time).getTime() - t) < 60000)?.id || r.data?.segments?.[0]?.id || "";
+  }
+  async deleteSegment(segId) { return this.helix("DELETE", `schedule/segment?broadcaster_id=${this.need("channel:manage:schedule")}&id=${encodeURIComponent(segId)}`); }
 
   async pollViewers() {
     if (!this.user) return;

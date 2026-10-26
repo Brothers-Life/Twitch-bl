@@ -16,6 +16,9 @@ const Bot = require("./lib/bot");
 const Updater = require("./lib/updater");
 const Media = require("./lib/media");
 const Notify = require("./lib/notify");
+const Moderation = require("./lib/moderation");
+const History = require("./lib/history");
+const Schedule = require("./lib/schedule");
 
 // ---------- Journal : tout ce que le Hub affiche (et les erreurs) part dans BL Studio et dans hub/data/journal.txt ----------
 const LOGS = [];
@@ -60,7 +63,16 @@ const DEFAULT_CONFIG = {
   liveInfo: { tiktok: { title: "", desc: "", tags: "" }, presets: [] },
   // annonce de début de live (webhooks Discord, un par ligne) ; {name} {platform} {title} {game} {url}
   notify: { enabled: true, urls: "", mention: "", platforms: { twitch: true, tiktok: true }, last: {},
-    message: "🔴 {name} est en live sur {platform} ! {title}\n{url}" },
+    message: "🔴 {name} est en live sur {platform} ! {title}\n{url}", recap: true },
+  // modération des chats (Twitch : suppression / exclusion ; TikTok et YouTube : masqué des overlays)
+  moderation: { enabled: false, words: "", links: true, allowLinks: "twitch.tv clips.twitch.tv youtube.com youtu.be tiktok.com discord.gg", caps: true, capsMin: 15,
+    capsRatio: 0.7, spam: true, action: "delete", timeout: 60, exemptSubs: false, warn: false },
+  // points de chaîne Twitch → action BL Studio ({ idRécompense: { action, params } })
+  interact: { rewards: {} },
+  // moments forts : clip Twitch + marqueur + replay OBS recadré en 9:16 (flou = image entière sur fond flouté, recadre = centre de l'image)
+  clips: { vertical: true, mode: "flou", discord: false, autoReplay: true },
+  schedule: { items: [], sent: {} },
+  setup: { done: false },
   // mises à jour : releases GitHub du dépôt, installées automatiquement hors live
   updates: { auto: true, repo: "Brothers-Life/Twitch-bl" },
   // musique en cours : source auto (applis de musique d'abord) ou une appli précise (spotify, deezer, youtube, apple, tidal, browser…)
@@ -135,12 +147,18 @@ const DEFAULT_CONFIG = {
 class Hub {
   constructor() {
     this.config = load("config.json", DEFAULT_CONFIG);
+    // installations déjà configurées : pas d'assistant de premier lancement
+    if (!this.config.data.setup.done && (this.config.data.twitch.channel || this.config.data.tiktok.username)) { this.config.data.setup.done = true; this.config.save(); }
+    this.moments = load("moments.json", { list: [] });
     this.clients = new Set();
     this.stats = new Stats(this, load("stats.json", {}));
     this.bot = new Bot(this, load("points.json", {}));
     this.games = new Games(this);
     this.games.wheels();
     this.notify = new Notify(this);
+    this.mod = new Moderation(this);
+    this.history = new History(this);
+    this.schedule = new Schedule(this);
     this.twitch = new Twitch(this);
     this.tiktok = new TikTok(this);
     this.youtube = new YouTube(this);
@@ -177,12 +195,24 @@ class Hub {
   }
   log(source, level, text) { addLog(source, level, text); }
 
+  // récompense de points de chaîne échangée sur Twitch
+  onReward(r) {
+    const m = this.config.data.interact.rewards[r.id];
+    this.log("twitch", "info", `Points de chaîne : ${r.user} → « ${r.title} »${m?.action ? ` (action : ${m.action})` : ""}`);
+    if (!m?.action) return;
+    const params = new URLSearchParams(Object.entries(m.params || {}).map(([k, v]) => [k, String(v).replace(/\{user\}/g, r.user).replace(/\{input\}/g, r.input)]));
+    if (["wheel", "dice"].includes(m.action)) params.set("by", r.user);
+    doAction(m.action, params).catch(e => this.log("twitch", "erreur", `Récompense « ${r.title} » : ${e.message}`));
+  }
+
   // point d'entrée de tous les événements, quelle que soit la plateforme
   // test : affiché (alerte, chat, soutiens) mais pas compté dans les stats ni les points, et ignoré par le bot
   emit(e, { silent = false, test = false } = {}) {
     e.id = this.nextId++;
     e.ts = Date.now();
     if (test) e.test = true;
+    // message sanctionné : ni overlays, ni points, ni mini-jeux
+    if (e.type === "chat" && !silent && !test && this.mod.check(e)) return;
     if (!silent && !test) {
       this.stats.record(e);
       this.bot.reward(e);
@@ -357,6 +387,14 @@ const server = http.createServer(async (req, res) => {
       const root = ROOT.split(path.sep).join("/");
       return json(res, { root, fileBase: "file:///" + root + "/" });
     }
+    if (p === "/api/history") return json(res, { lives: hub.history.lives.slice(0, 60), current: hub.history.store.data.current });
+    if (p === "/api/moderation") return json(res, { log: hub.mod.log });
+    if (p === "/api/moments") return json(res, { list: hub.moments.data.list.slice(0, 50) });
+    if (p === "/api/schedule") return json(res, { items: hub.schedule.upcoming(), next: hub.schedule.nextLive() });
+    if (p === "/api/twitch/rewards" || p === "/api/twitch/poll" || p === "/api/twitch/prediction") {
+      const fn = { "/api/twitch/rewards": () => hub.twitch.rewards(), "/api/twitch/poll": () => hub.twitch.pollCurrent(), "/api/twitch/prediction": () => hub.twitch.predCurrent() }[p];
+      try { return json(res, { ok: true, data: await fn() }); } catch (e) { return json(res, { ok: false, error: twitchError(e) }); }
+    }
     if (p === "/api/twitch/channel") {
       try { return json(res, { ok: true, info: await hub.twitch.channelInfo() }); }
       catch (e) { return json(res, { ok: false, error: e.message, connected: !!hub.twitch.user }); }
@@ -399,6 +437,26 @@ const server = http.createServer(async (req, res) => {
       return json(res, { ok: true, login: hub.twitch.user?.login || "" });
     }
     if (p === "/api/twitch/channel") return json(res, await applyChannel(body));
+    if (p === "/api/log") { hub.log(String(body.source || "systeme"), ["info", "avert", "erreur"].includes(body.level) ? body.level : "info", String(body.text || "").slice(0, 600)); return json(res, { ok: true }); }
+    if (p === "/api/live-state") { if (body.on) hub.history.start(); else await hub.history.end(); return json(res, { ok: true }); }
+    if (p === "/api/history/send") return json(res, await hub.history.send(hub.history.lives[+body.index || 0]));
+    if (p === "/api/moment") return json(res, await moment(String(body.desc || "")));
+    if (p === "/api/clip/replay") return json(res, await momentReplay(body));
+    if (p === "/api/schedule") {
+      try { return json(res, body.action === "remove" ? await hub.schedule.remove(body.id) : await hub.schedule.add(body.item || {})); }
+      catch (e) { return json(res, { ok: false, error: e.message }); }
+    }
+    if (p === "/api/setup/done") { hub.config.data.setup.done = body.done !== false; hub.config.save(); return json(res, { ok: true }); }
+    if (p === "/api/twitch/poll" || p === "/api/twitch/prediction") {
+      const tw = hub.twitch;
+      try {
+        let data;
+        if (p === "/api/twitch/poll") data = body.action === "end" ? await tw.pollEnd(body.id) : await tw.pollStart(body);
+        else if (body.action === "start") data = await tw.predStart(body);
+        else data = await tw.predEnd(body.id, { lock: "LOCKED", resolve: "RESOLVED", cancel: "CANCELED" }[body.action], body.winner);
+        return json(res, { ok: true, data });
+      } catch (e) { return json(res, { ok: false, error: twitchError(e) }); }
+    }
     if (p === "/api/notify/test") return json(res, await hub.notify.send(body.platform === "tiktok" ? "tiktok" : "twitch", { test: true }));
     if (p === "/api/twitch/logout") { hub.config.data.twitch.token = ""; hub.config.flush(); hub.twitch.start(); return json(res, { ok: true }); }
     if (p === "/api/reconnect") { hub.restart(body.section); return json(res, { ok: true }); }
@@ -526,46 +584,101 @@ async function applyChannel(p) {
   }
 }
 
-const OBS_ACTIONS = new Set(["scene", "golive", "stoplive", "mute", "unmute", "togglemute", "transition", "source", "record", "replay"]);
 function runAction(name, q, res) {
   const key = hub.config.data.actionsKey;
   const given = Buffer.from(String(q.get("k") || "")), want = Buffer.from(key);
   if (!key || given.length !== want.length || !crypto.timingSafeEqual(given, want)) return json(res, { error: "clé invalide" }, 403);
+  doAction(name, q).then(r => json(res, r, r.code || 200), e => json(res, { error: e.message }, 500));
+}
+
+// actions communes aux touches Stream Deck et aux récompenses de points de chaîne
+async function doAction(name, q) {
   const c = hub.config.data.counters;
   switch (name) {
     case "counter": {
       const id = String(q.get("id") || "").toLowerCase();
-      if (!c[id]) return json(res, { error: "compteur inconnu" }, 404);
+      if (!c[id]) return { error: "compteur inconnu", code: 404 };
       if (q.has("set")) c[id].value = parseInt(q.get("set"), 10) || 0; else c[id].value += parseInt(q.get("d") || "1", 10);
       hub.config.save(); hub.broadcast({ kind: "counters", counters: c });
-      return json(res, { ok: true, value: c[id].value });
+      return { ok: true, value: c[id].value };
     }
-    case "sound": return json(res, { ok: playSound(q.get("file"), q.has("volume") ? parseFloat(q.get("volume")) : undefined) });
-    case "music": return json(res, { ok: hub.media.command(q.get("cmd") || "toggle") });
+    case "sound": return { ok: playSound(q.get("file"), q.has("volume") ? parseFloat(q.get("volume")) : undefined) };
+    case "music": return { ok: hub.media.command(q.get("cmd") || "toggle") };
     case "test": {
       const base = TEST_EVENTS[q.get("type") || "follow"];
-      if (!base) return json(res, { error: "type inconnu" }, 400);
-      hub.emit({ type: q.get("type") || "follow", ...base }, { test: true }); return json(res, { ok: true });
+      if (!base) return { error: "type inconnu", code: 400 };
+      hub.emit({ type: q.get("type") || "follow", ...base }, { test: true }); return { ok: true };
     }
-    case "say": return json(res, { ok: hub.twitch.say(String(q.get("text") || "").slice(0, 400)) });
-    case "wheel": hub.games.start("roue", { wheel: q.get("id") || "" }); return json(res, { ok: true });
-    case "dice": hub.games.start("des", { count: +q.get("n") || 1, faces: +q.get("faces") || 6 }); return json(res, { ok: true });
+    case "say": return { ok: hub.twitch.say(String(q.get("text") || "").slice(0, 400)) };
+    case "wheel": hub.games.start("roue", { wheel: q.get("id") || "", by: q.get("by") || "" }); return { ok: true };
+    case "dice": hub.games.start("des", { count: +q.get("n") || 1, faces: +q.get("faces") || 6, by: q.get("by") || "" }); return { ok: true };
     case "preset": {
       const pr = hub.config.data.liveInfo.presets.find(x => x.id === q.get("id"));
-      if (!pr) return json(res, { error: "préréglage inconnu" }, 404);
-      return applyChannel(pr).then(r => json(res, r));
+      if (!pr) return { error: "préréglage inconnu", code: 404 };
+      return applyChannel(pr);
     }
+    case "moment": return moment(String(q.get("desc") || ""));
     default: {
-      if (!OBS_ACTIONS.has(name)) return json(res, { error: "action inconnue" }, 404);
-      // une seule appli exécute l'action : le dock OBS de préférence, sinon la dernière ouverte
-      const studios = [...hub.clients].filter(ws => ws.readyState === 1 && ws.studio);
-      const target = studios.sort((a, b) => (b.studio.obs - a.studio.obs) || (b.studio.at - a.studio.at))[0];
-      if (!target) return json(res, { error: "BL Studio n'est pas ouvert dans OBS" }, 503);
-      target.send(JSON.stringify({ kind: "action", action: name, params: Object.fromEntries([...q].filter(([k]) => k !== "k")) }));
-      return json(res, { ok: true });
+      if (!OBS_ACTIONS.has(name)) return { error: "action inconnue", code: 404 };
+      return sendStudio(name, Object.fromEntries([...q].filter(([k]) => k !== "k")));
     }
   }
 }
+
+// une seule appli exécute l'action OBS : le dock OBS de préférence, sinon la dernière ouverte
+function sendStudio(action, params) {
+  const studios = [...hub.clients].filter(ws => ws.readyState === 1 && ws.studio);
+  const target = studios.sort((a, b) => (b.studio.obs - a.studio.obs) || (b.studio.at - a.studio.at))[0];
+  if (!target) return { error: "BL Studio n'est pas ouvert dans OBS", code: 503 };
+  target.send(JSON.stringify({ kind: "action", action, params }));
+  return { ok: true };
+}
+
+// message d'erreur Twitch lisible (« Twitch polls : 403 {"message":"…"} » → « … »)
+const twitchError = e => { const m = /"message":"([^"]+)"/.exec(e.message); return m ? m[1] : e.message.slice(0, 200); };
+
+// ---------- moments forts : marqueur VOD + clip Twitch + replay OBS (recadré en vertical par ffmpeg) ----------
+async function moment(desc) {
+  const m = { id: Date.now().toString(36), t: Date.now(), desc: desc.slice(0, 140), marker: "", clip: "", clipEdit: "", replay: "", vertical: "", errors: [] };
+  if (hub.twitch.user) {
+    try { const mk = await hub.twitch.marker(desc || "Moment fort"); if (mk) m.marker = new Date(mk.position_seconds * 1000).toISOString().slice(11, 19); }
+    catch (e) { m.errors.push(`marqueur : ${twitchError(e)}`); }
+    try { const cl = await hub.twitch.clip(); if (cl) { m.clip = `https://clips.twitch.tv/${cl.id}`; m.clipEdit = cl.edit_url; } }
+    catch (e) { m.errors.push(`clip : ${twitchError(e)}`); }
+  } else m.errors.push("Twitch non connecté : ni clip ni marqueur");
+  const r = sendStudio("replay", { moment: m.id });
+  if (r.error) m.errors.push(`replay : ${r.error}`);
+  const list = hub.moments.data.list;
+  list.unshift(m); list.length = Math.min(list.length, 100); hub.moments.save();
+  hub.broadcast({ kind: "moment", moment: m });
+  hub.log("hub", m.errors.length ? "avert" : "info", `Moment fort${m.desc ? ` « ${m.desc} »` : ""} : ${[m.marker && `marqueur à ${m.marker}`, m.clip && "clip Twitch créé", ...m.errors].filter(Boolean).join(" · ")}`);
+  if (m.clip && hub.config.data.clips.discord) hub.notify.post("Clip", { content: `🎬 Nouveau clip${m.desc ? ` : ${m.desc}` : ""}\n${m.clip}`, json: { event: "clip", url: m.clip, desc: m.desc } });
+  return { ok: true, moment: m };
+}
+
+// BL Studio a sauvé le replay d'OBS : version verticale 1080 × 1920 pour TikTok / Shorts
+async function momentReplay({ moment: id, path: src, error }) {
+  const m = hub.moments.data.list.find(x => x.id === id);
+  if (!m) return { ok: false, error: "moment inconnu" };
+  if (error || !src) { m.errors.push(`replay : ${error || "aucun fichier"}`); hub.moments.save(); hub.broadcast({ kind: "moment", moment: m }); return { ok: false }; }
+  m.replay = src;
+  hub.moments.save(); hub.broadcast({ kind: "moment", moment: m });
+  if (!hub.config.data.clips.vertical) return { ok: true };
+  const dir = path.join(ROOT, "medias", "clips");
+  fs.mkdirSync(dir, { recursive: true });
+  const out = path.join(dir, `moment-${new Date(m.t).toISOString().slice(0, 19).replace(/[T:]/g, "-")}-vertical.mp4`);
+  const vf = hub.config.data.clips.mode === "recadre"
+    ? "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,format=yuv420p"
+    : "split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,gblur=sigma=28,eq=brightness=-0.08[bg];[b]scale=1080:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,format=yuv420p";
+  const ok = await new Promise(resolve => execFile("ffmpeg", ["-y", "-loglevel", "error", "-i", src, "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+    "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out], { windowsHide: true, timeout: 600000 }, err => resolve(!err)));
+  if (ok) m.vertical = "medias/clips/" + path.basename(out); else m.errors.push("version verticale : ffmpeg a échoué");
+  hub.moments.save(); hub.broadcast({ kind: "moment", moment: m });
+  hub.log("hub", ok ? "info" : "erreur", ok ? `Clip vertical prêt : ${out}` : "Clip vertical : ffmpeg a échoué (ffmpeg installé ?)");
+  return { ok };
+}
+
+const OBS_ACTIONS = new Set(["scene", "golive", "stoplive", "mute", "unmute", "togglemute", "transition", "source", "record", "replay"]);
 
 // génère une transition stinger (outils/stinger.py + ffmpeg) : style au choix, couleurs d'un thème ou d'une DA perso
 const STINGER_STYLES = ["bandes", "volets", "iris", "glitch", "eclat", "pixels", "rideau", "losange", "chevrons", "bulles", "barres", "hexa"];
@@ -615,7 +728,7 @@ const wss = new WebSocketServer({ server, path: "/ws", verifyClient: ({ origin }
 wss.on("connection", ws => {
   hub.clients.add(ws);
   ws.send(JSON.stringify({ kind: "hello", game: hub.games.view(), status: hub.status(), chat: hub.recentChat.slice(-30), recent: hub.stats.session.recent.slice(0, 10), update: hub.updater.state,
-    music: hub.media.view(), counters: hub.config.data.counters, stats: hub.stats.snapshot(), leaderboard: hub.bot.leaderboard(10) }));
+    music: hub.media.view(), counters: hub.config.data.counters, stats: hub.stats.snapshot(), leaderboard: hub.bot.leaderboard(10), next: hub.schedule.nextLive() }));
   ws.on("message", raw => {
     try { const m = JSON.parse(raw); if (m.kind === "studio") ws.studio = { obs: m.obs ? 1 : 0, at: Date.now() }; } catch {}
   });

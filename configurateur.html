@@ -539,6 +539,7 @@ function connect() {
       setStatus("Connecté", true);
       $("login").hidden = true; $("app").hidden = false;
       refreshAll();
+      call("GetStreamStatus").then(s => hubPost("/api/live-state", { on: s.outputActive })).catch(() => {});
     } else if (op === 7) {
       const p = pending.get(d.requestId); pending.delete(d.requestId);
       if (!p) return;
@@ -605,7 +606,11 @@ function onEvent(type, data) {
   if (type === "SceneItemEnableStateChanged") renderItems();
   if (["SceneListChanged", "InputCreated", "InputRemoved", "InputNameChanged", "CurrentSceneCollectionChanged"].includes(type)) refreshAll();
   if (type === "CurrentSceneTransitionChanged") renderTransitions();
-  if (type === "StreamStateChanged") renderDests();
+  if (type === "StreamStateChanged") {
+    renderDests();
+    // début / fin de diffusion : historique et récap de fin de live côté Hub
+    if (/STARTED$|STOPPED$/.test(data.outputState || "")) hubPost("/api/live-state", { on: data.outputState.endsWith("STARTED") }).catch(() => {});
+  }
 }
 
 // ---------- Onglet Scènes ----------
@@ -948,7 +953,7 @@ const HUB_PAGES = { "hub:alertes": ["alertes.html", 1000, 400, {}], "hub:chat": 
 const LABELS = { w: "Type", min: "Durée (min)", done: "Texte à la fin", bar: "Barre (1/0)", label: "Libellé", date: "Date (1/0)", title: "Titre",
   sub: "Sous-titre", dot: "Point live (1/0)", logo: "Logo (1/0)", channel: "Pseudo Twitch", max: "Max", fade: "Disparition (s)", msgs: "Messages (séparés par |)",
   tag: "Étiquette", speed: "Vitesse", items: "Réseaux (RÉSEAU:pseudo|…)", every: "Rotation (s)", nom: "Nom", metier: "Métier", info: "Info", titre: "Titre",
-  cur: "Actuel", cover: "Pochette (1/0)", progress: "Progression (1/0)", source: "Source (1/0)", id: "Identifiant du compteur",
+  cur: "Actuel (source manuel)", src: "Source (follow, sub, bits, dons, diamants, raid, likes, manuel)", base: "Déjà acquis", to: "Jusqu'à (next = prochain live du planning)", cover: "Pochette (1/0)", progress: "Progression (1/0)", source: "Source (1/0)", id: "Identifiant du compteur",
   detail: "Détail par plateforme (1/0)", n: "Nombre de lignes", text: "Texte", anim: "Animation (glow, type, wave, pulse, none)", size: "Taille" };
 const DEFAULTS = {
   chat: { channel: "", max: 8, fade: 30 }, ticker: { tag: "INFO", msgs: "Bienvenue sur le live|Rejoins le serveur|N'oublie pas le follow", speed: 1 },
@@ -956,7 +961,7 @@ const DEFAULTS = {
   perso: { titre: "Personnage", nom: "Mon perso", metier: "Métier", info: "Ville" },
   counter: { id: "morts", label: "Morts" }, viewers: { label: "Spectateurs", detail: 1 }, uptime: { label: "En live depuis" },
   leaderboard: { title: "Top points", n: 5 }, text: { text: "Bienvenue !", anim: "glow", size: 1 },
-  goal: { label: "Objectif followers", cur: 0, max: 100 }, camframe: { nom: "" }, music: { label: "En écoute", cover: 1, progress: 1, source: 1 }, clock: { date: 1 },
+  goal: { label: "Objectif followers", src: "follow", base: 0, max: 100 }, camframe: { nom: "" }, music: { label: "En écoute", cover: 1, progress: 1, source: 1 }, clock: { date: 1 },
   badge: { title: "MA CHAÎNE", sub: "Live", dot: 1, logo: 1 }, countdown: { min: 5, done: "00:00", bar: 1 },
 };
 const SIZES = { chat: [520, 640], ticker: [1920, 70], socials: [620, 120], perso: [560, 150], goal: [600, 130], camframe: [520, 300],
@@ -1292,6 +1297,7 @@ $("goLive").onclick = async () => {
 };
 async function goLiveFlow() {
   clearTimeout(apTimer);
+  if (typeof S !== "undefined" && S?.config?.clips?.autoReplay) call("StartReplayBuffer").catch(() => {});
   if (ap.on) { await goScene(ap.start); if (ap.min > 0) await setCountdowns(ap.min); }
   await startAll();
   toast("Lancement en cours…"); setTimeout(renderDests, 2500);
@@ -2047,7 +2053,7 @@ async function renderDeck() {
   const counters = (await (await fetch(HUB + "/api/state")).json()).config.counters || {};
   const { transitions } = await call("GetSceneTransitionList").catch(() => ({ transitions: [] }));
   const groups = [
-    ["Live", [["Lancer le live (pilote automatique)", u("golive")], ["Terminer le live", u("stoplive")], ["Enregistrement marche / arrêt", u("record")], ["Sauver le replay", u("replay")]]],
+    ["Live", [["Lancer le live (pilote automatique)", u("golive")], ["Terminer le live", u("stoplive")], ["Enregistrement marche / arrêt", u("record")], ["Sauver le replay", u("replay")], ["Moment fort (marqueur + clip + replay vertical)", u("moment")]]],
     ["Scènes", scenes.map(n => [n, u("scene", { name: n })])],
     ["Audio", [...(mic ? [[`Couper / réactiver « ${mic} »`, u("togglemute", { source: mic })]] : []),
       ...inputs.filter(isAudio).filter(i => i.inputName !== mic).map(i => [`Couper / réactiver « ${i.inputName} »`, u("togglemute", { source: i.inputName })])]],
@@ -2089,9 +2095,76 @@ addEventListener("bl-action", async ev => {
       const { sceneItemEnabled } = await call("GetSceneItemEnabled", { sceneName: current, sceneItemId });
       await call("SetSceneItemEnabled", { sceneName: current, sceneItemId, sceneItemEnabled: !sceneItemEnabled });
     } else if (action === "record") await call("ToggleRecord");
-    else if (action === "replay") await call("SaveReplayBuffer");
+    else if (action === "replay") {
+      // moment fort : le Hub attend le chemin du replay pour en faire une version verticale
+      const back = body => params.moment && hubPost("/api/clip/replay", { moment: params.moment, ...body });
+      if (!(await call("GetReplayBufferStatus")).outputActive) { back({ error: "replay d'OBS inactif (onglet Clips → Activer le replay maintenant)" }); if (!params.moment) toast("Replay d'OBS inactif"); return; }
+      await call("SaveReplayBuffer");
+      if (params.moment) setTimeout(() => call("GetLastReplayBufferReplay").then(r => back({ path: r.savedReplayPath }), e => back({ error: e.message })), 2500);
+    }
   } catch (e) { toast(`Stream Deck : ${e.message}`); }
 });
+
+// ---------- Santé du stream (OBS) : débit, images perdues, CPU ; alerte dès que ça décroche ----------
+const HL = { last: null, kbps: [], net: 0, enc: 0, ren: 0, active: {}, warned: {} };
+function healthChip() {
+  let c = document.getElementById("healthChip");
+  if (!c) {
+    const pill = document.querySelector(".topbar .livepill"); if (!pill) return null;
+    c = document.createElement("button"); c.id = "healthChip"; c.className = "health-chip"; c.title = "Santé du stream";
+    c.onclick = () => document.querySelector('[data-tab="stats"]')?.click();
+    pill.before(c);
+  }
+  return c;
+}
+async function healthTick() {
+  if (!ws || ws.readyState !== 1 || !document.getElementById("health")) return;
+  let st, ss;
+  try { [st, ss] = await Promise.all([call("GetStats"), call("GetStreamStatus")]); } catch { return; }
+  const now = Date.now(), p = HL.last;
+  HL.last = { t: now, st, ss };
+  if (!p) return;
+  const dt = Math.max(0.5, (now - p.t) / 1000), live = ss.outputActive && p.ss.outputActive;
+  const pct = (a, b, a0, b0) => (b - b0 > 0 ? Math.max(0, (a - a0) / (b - b0) * 100) : 0);
+  const ema = (old, v) => old * 0.6 + v * 0.4;
+  HL.net = live ? ema(HL.net, pct(ss.outputSkippedFrames, ss.outputTotalFrames, p.ss.outputSkippedFrames, p.ss.outputTotalFrames)) : 0;
+  HL.enc = ema(HL.enc, pct(st.outputSkippedFrames, st.outputTotalFrames, p.st.outputSkippedFrames, p.st.outputTotalFrames));
+  HL.ren = ema(HL.ren, pct(st.renderSkippedFrames, st.renderTotalFrames, p.st.renderSkippedFrames, p.st.renderTotalFrames));
+  const kbps = live ? Math.max(0, (ss.outputBytes - p.ss.outputBytes) * 8 / 1000 / dt) : 0;
+  HL.kbps = [...HL.kbps, kbps].slice(-60);
+  const issues = [];
+  if (ss.outputReconnecting) issues.push(["reco", "bad", "Connexion au serveur perdue : OBS se reconnecte…"]);
+  if (live && HL.net > 2) issues.push(["net", HL.net > 8 ? "bad" : "warn", `Connexion instable : ${HL.net.toFixed(1)} % d'images perdues. Baisse le débit vidéo (Paramètres → Sortie).`]);
+  if (live && ss.outputCongestion > 0.5) issues.push(["cong", "warn", "Réseau saturé : ferme les téléchargements ou baisse le débit."]);
+  if (HL.enc > 2) issues.push(["enc", "warn", `Encodeur surchargé (${HL.enc.toFixed(1)} %) : choisis l'encodeur NVENC / AMF ou un préréglage plus rapide.`]);
+  if (HL.ren > 2) issues.push(["ren", "warn", `Rendu OBS saturé (${HL.ren.toFixed(1)} %) : le jeu prend toute la carte graphique, limite ses FPS.`]);
+  if (st.cpuUsage > 90) issues.push(["cpu", "warn", `Processeur à ${Math.round(st.cpuUsage)} %`]);
+  if (st.activeFps < 24) issues.push(["fps", "warn", `OBS tourne à ${Math.round(st.activeFps)} images/s`]);
+  // nouvelle alerte : message + journal (une fois par minute au plus pour chaque problème)
+  for (const [key, , text] of issues) {
+    if (!HL.active[key] && now - (HL.warned[key] || 0) > 60000) { HL.warned[key] = now; toast(text); hubPost("/api/log", { source: "systeme", level: "avert", text: `Santé du stream : ${text}` }).catch(() => {}); }
+  }
+  HL.active = Object.fromEntries(issues.map(i => [i[0], 1]));
+  const level = issues.some(i => i[1] === "bad") ? "bad" : issues.length ? "warn" : "";
+  const max = Math.max(1000, ...HL.kbps), spark = HL.kbps.map((v, i) => `${i * (100 / 59)},${22 - v / max * 20}`).join(" ");
+  const cell = (label, value, cls = "", extra = "") => `<div class="${cls}"><span>${label}</span><b>${value}</b>${extra}</div>`;
+  const lvl = (v, w, b) => (v >= b ? "bad" : v >= w ? "warn" : "");
+  document.getElementById("health").innerHTML =
+    cell("Débit", live ? `${Math.round(kbps).toLocaleString("fr-FR")} kb/s` : "Hors live", "", `<svg viewBox="0 0 100 22" preserveAspectRatio="none"><polyline points="${spark}" fill="none" stroke="var(--acc)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`) +
+    cell("Images perdues (réseau)", live ? `${HL.net.toFixed(1)} %` : "—", lvl(HL.net, 1, 5)) +
+    cell("Encodeur", `${HL.enc.toFixed(1)} %`, lvl(HL.enc, 1, 5)) +
+    cell("Rendu", `${HL.ren.toFixed(1)} %`, lvl(HL.ren, 1, 5)) +
+    cell("Processeur", `${Math.round(st.cpuUsage)} %`, lvl(st.cpuUsage, 80, 95)) +
+    cell("Images/s", Math.round(st.activeFps), st.activeFps < 24 ? "warn" : "");
+  document.getElementById("healthWrap").hidden = false;
+  const msg = document.getElementById("healthMsg");
+  msg.hidden = !issues.length; msg.textContent = issues.map(i => i[2]).join(" · ");
+  const chip = healthChip();
+  if (chip) { chip.className = `health-chip ${level}`; chip.textContent = level === "bad" ? "Stream en difficulté" : level ? "À surveiller" : live ? "Stream OK" : "OBS OK"; }
+}
+setInterval(healthTick, 2000);
+document.getElementById("clipReplayOn")?.addEventListener("click", () => call("StartReplayBuffer").then(() => toast("Replay d'OBS activé"),
+  e => toast(/not enabled|disabled/i.test(e.message) ? "Active d'abord le tampon de relecture dans OBS : Paramètres → Sortie" : `Replay : ${e.message}`)));
 
 // ---------- Onglets chargés à la demande (l'appli ne charge que ce qui est affiché) ----------
 const TAB_RENDER = {

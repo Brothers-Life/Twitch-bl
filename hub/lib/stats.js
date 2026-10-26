@@ -58,6 +58,7 @@ class Stats {
   setViewers(platform, n) {
     this.session.viewers[platform] = n;
     this.session.peak[platform] = Math.max(this.session.peak[platform], n);
+    this.hub.history?.viewers(PLATFORMS.reduce((a, p) => a + this.session.viewers[p], 0));
     this.hub.broadcast({ kind: "viewers", viewers: this.session.viewers });
   }
 
