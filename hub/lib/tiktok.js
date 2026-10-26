@@ -50,6 +50,7 @@ class TikTok {
       await conn.connect();
       this.setStatus("on", `Connecté au live de @${user}`);
       this.lastErrorDetail = "";
+      this.hub.notify.live("tiktok", conn.roomId);
       this.hub.log("tiktok", "info", `Salon du live trouvé (room ${conn.roomId || "?"}) : chat, cadeaux et spectateurs arrivent`);
     } catch (e) {
       const subs = (e?.config?.requestErrs || e?.errors || []).map(x => `   • ${String(x?.message || x).slice(0, 300)}`).join("\n");

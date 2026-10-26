@@ -136,6 +136,7 @@ class Twitch {
       ["channel.subscription.message", "1", { broadcaster_user_id: id }],
       ["channel.cheer", "1", { broadcaster_user_id: id }],
       ["channel.raid", "1", { to_broadcaster_user_id: id }],
+      ["stream.online", "1", { broadcaster_user_id: id }],
     ];
     const errors = [];
     for (const [type, version, condition] of subs) {
@@ -153,6 +154,7 @@ class Twitch {
       case "channel.subscription.message": return E({ type: "sub", user: e.user_name, tier: e.tier, months: e.cumulative_months, message: e.message?.text });
       case "channel.subscription.gift": return E({ type: "giftsub", user: e.is_anonymous ? "Anonyme" : e.user_name, amount: e.total });
       case "channel.cheer": return E({ type: "bits", user: e.is_anonymous ? "Anonyme" : e.user_name, amount: e.bits, message: e.message });
+      case "stream.online": this.live = true; this.hub.notify.live("twitch", e.id); return;
       case "channel.raid": return E({ type: "raid", user: e.from_broadcaster_user_name, amount: e.viewers });
     }
   }
@@ -200,6 +202,8 @@ class Twitch {
     try {
       const r = await this.helix("GET", `streams?user_login=${encodeURIComponent(this.cfg.channel.toLowerCase())}`);
       this.live = !!r.data?.[0];
+      // filet de sécurité si l'événement « stream.online » n'est pas arrivé (même identifiant de stream : pas de doublon)
+      if (this.live) this.hub.notify.live("twitch", r.data[0].id);
       this.viewers = r.data?.[0]?.viewer_count || 0;
       this.hub.stats.setViewers("twitch", this.viewers);
     } catch {}

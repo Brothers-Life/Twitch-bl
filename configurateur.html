@@ -1034,6 +1034,7 @@ function widgetTests(file, u) {
     ["Quiz", () => hubPost("/api/game", { action: "quiz", options: { test: true, duration: 20 } })],
     ["Roue", () => hubPost("/api/game", { action: "roue", options: { test: true } })],
     ["Devine le nombre", () => hubPost("/api/game", { action: "devine", options: { test: true, duration: 20 } })],
+    ["Dés", () => hubPost("/api/game", { action: "des", options: { test: true, count: 2, faces: 6 } })],
     ["Arrêter", () => hubPost("/api/game", { action: "stop" })], reload];
   if (w === "counter") { const id = u.searchParams.get("id") || "morts";
     return [["+1", () => hubPost("/api/counter", { id, delta: 1 })], ["−1", () => hubPost("/api/counter", { id, delta: -1 })], ["Remettre à 0", () => hubPost("/api/counter", { id, set: 0 })], reload]; }
@@ -2054,6 +2055,8 @@ async function renderDeck() {
     ["Compteurs", Object.entries(counters).flatMap(([id, c]) => [[`${c.label} +1`, u("counter", { id, d: 1 })], [`${c.label} −1`, u("counter", { id, d: -1 })], [`${c.label} à zéro`, u("counter", { id, set: 0 })]])],
     ["Musique", [["Lecture / pause", u("music", { cmd: "toggle" })], ["Morceau suivant", u("music", { cmd: "next" })], ["Morceau précédent", u("music", { cmd: "prev" })]]],
     ["Transitions", transitions.map(t => [t.transitionName, u("transition", { name: t.transitionName })])],
+    ["Roues et dés", [...((await (await fetch(HUB + "/api/state")).json()).config.games.wheels || []).map(w => [`Faire tourner « ${w.name} »`, u("wheel", { id: w.id })]),
+      ...[[1, 6], [2, 6], [1, 20], [1, 100]].map(([n, f]) => [`Lancer ${n > 1 ? n : "un"} d${f}`, u("dice", { n, faces: f })])]],
     ["Infos du live (préréglages)", ((await (await fetch(HUB + "/api/state")).json()).config.liveInfo?.presets || []).map(p => [`Appliquer « ${p.name} »`, u("preset", { id: p.id })])],
     ["Alertes de test", Object.entries({ follow: "Follow", sub: "Abonnement", bits: "Bits", raid: "Raid", donation: "Don", gift: "Cadeau TikTok", superchat: "Super Chat" }).map(([k, l]) => [l, u("test", { type: k })])],
   ];

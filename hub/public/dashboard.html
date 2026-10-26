@@ -240,10 +240,20 @@ Non</textarea>
         <div class="row"><label style="flex:none">Durée (s)</label><input type="number" id="pD" value="60"><button class="btn primary" id="pGo">Lancer</button></div></div>
       <div class="card"><h3>🔢 Devine le nombre</h3>
         <div class="row"><label style="flex:none">Entre 1 et</label><input type="number" id="dMax" value="100"><button class="btn primary" id="dGo">Lancer</button></div></div>
-      <div class="card"><h3>🎡 Roue des gages</h3>
-        <textarea id="wSeg"></textarea>
-        <div class="row"><label style="flex:none">Cadeau TikTok qui la lance</label><input type="text" id="wGift" placeholder="ex : Rose (vide = off)"></div>
-        <div class="row"><button class="btn primary" id="wGo">Faire tourner</button></div></div>
+      <div class="card"><h3>🎡 Roues</h3>
+        <div class="row"><select id="wSel" style="flex:1"></select><button class="btn small" id="wNew">Nouvelle roue</button><button class="btn small danger" id="wDel">Supprimer</button></div>
+        <div class="row"><label>Nom</label><input type="text" id="wName" maxlength="40"></div>
+        <textarea id="wSeg" placeholder="Une case par ligne (ex. : Mission braquage, Patrouille, Course poursuite…)" rows="6"></textarea>
+        <div class="row"><label style="flex:none"><input type="checkbox" id="wRemove"> Élimination : la case tirée est retirée de la roue</label></div>
+        <div class="row"><label style="flex:none">Cadeau TikTok qui lance la 1re roue</label><input type="text" id="wGift" placeholder="ex : Rose (vide = off)"></div>
+        <div class="row"><button class="btn primary" id="wGo">Faire tourner</button><button class="btn" id="wSave">Enregistrer la roue</button></div>
+        <p class="hint">S'affiche sur l'overlay Mini-jeux et le résultat est annoncé dans le chat. Chaque roue a sa touche Stream Deck.</p></div>
+      <div class="card"><h3>🎲 Dés</h3>
+        <div class="row"><label>Nombre de dés</label><select id="diceCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+        <div class="row"><label>Type de dé</label><select id="diceFaces"><option value="4">d4</option><option value="6" selected>d6 (classique)</option><option value="8">d8</option>
+          <option value="10">d10</option><option value="12">d12</option><option value="20">d20</option><option value="100">d100</option></select></div>
+        <div class="row"><button class="btn primary" id="diceGo">Lancer les dés</button></div>
+        <p class="hint">Les dés roulent sur l'overlay Mini-jeux puis le total est annoncé dans le chat.</p></div>
       <div class="card"><h3>🎰 Roulette & réglages</h3>
         <div class="row"><label>!roulette activée</label><input type="checkbox" id="gRoulette"></div>
         <div class="row"><label>Gain quiz</label><input type="number" id="gRQuiz"></div>
@@ -295,6 +305,19 @@ Non</textarea>
         <p class="hint">TikTok ne laisse aucun logiciel externe changer le titre d'un live (ni par l'API, ni par la clé de stream).
           BL Studio le garde ici : copie-le et colle-le dans TikTok LIVE Studio ou l'appli au moment de lancer.</p></div>
     </div>
+    <h3>Annonce de live</h3>
+    <div class="card">
+      <p class="hint">Au début de chaque live, BL Studio poste un message (avec le titre, le jeu et l'aperçu) sur ton Discord ou tout autre service par webhook.
+        Une seule annonce par live, même si OBS redémarre.</p>
+      <div class="row"><label>Annonce activée</label><input type="checkbox" id="nfOn"><label style="flex:none"><input type="checkbox" id="nfTw"> Live Twitch</label><label style="flex:none"><input type="checkbox" id="nfTt"> Live TikTok</label></div>
+      <div class="row"><label>Webhooks</label><textarea id="nfUrls" rows="2" placeholder="https://discord.com/api/webhooks/… (un par ligne)"></textarea></div>
+      <p class="hint" id="nfHas"></p>
+      <div class="row"><label>Mention</label><select id="nfMention"><option value="">Personne</option><option value="here">@here (membres connectés)</option><option value="everyone">@everyone (tout le serveur)</option></select></div>
+      <div class="row"><label>Message</label><textarea id="nfMsg" rows="3"></textarea></div>
+      <p class="hint">Variables : {name} nom de la chaîne, {platform}, {title}, {game}, {url}. Discord : Paramètres du salon → Intégrations → Webhooks → Nouveau webhook → Copier l'URL.</p>
+      <div class="row"><button class="btn primary" id="nfSave">Enregistrer</button><button class="btn" id="nfTest">Envoyer un test</button><button class="btn small danger" id="nfClear">Effacer les webhooks</button></div>
+    </div>
+
     <h3>Préréglages</h3>
     <div class="card">
       <p class="hint">Un préréglage enregistre tout (Twitch + TikTok). « Appliquer » change Twitch et recharge le titre TikTok ici. Chaque préréglage a aussi sa touche Stream Deck.</p>
@@ -548,10 +571,36 @@ $("saveBot").onclick = () => saveSection("bot", {
 }, "Bot enregistré");
 
 // ---------- Mini-jeux ----------
-const GNAME = { quiz: "Quiz", course: "Course", sondage: "Sondage", devine: "Devine le nombre", roue: "Roue des gages" };
-function renderGame(g) { $("gNow").textContent = g ? `${GNAME[g.type] || g.type} (${g.phase})` : "aucun"; }
+const GNAME = { quiz: "Quiz", course: "Course", sondage: "Sondage", devine: "Devine le nombre", roue: "Roue", des: "Dés" };
+function renderGame(g) { $("gNow").textContent = g ? `${g.type === "roue" ? g.name || "Roue" : GNAME[g.type] || g.type} (${g.phase})` : "aucun"; }
+// ---- roues ----
+let WHEELS = [], wCur = "";
+const wSegments = () => $("wSeg").value.split("\n").map(x => x.trim()).filter(Boolean);
+function renderWheels(list, keep) {
+  WHEELS = list?.length ? list : [{ id: "gages", name: "Roue des gages", segments: S.config.games.wheel || [], removeWinner: false }];
+  if (!WHEELS.some(w => w.id === wCur)) wCur = WHEELS[0].id;
+  $("wSel").innerHTML = WHEELS.map(w => `<option value="${esc(w.id)}">${esc(w.name)} (${w.segments.length})</option>`).join("");
+  $("wSel").value = wCur;
+  if (!keep) { const w = WHEELS.find(x => x.id === wCur); $("wName").value = w.name; $("wSeg").value = w.segments.join("\n"); $("wRemove").checked = !!w.removeWinner; }
+}
+const saveWheels = msg => saveSection("games", { wheels: WHEELS }, msg).then(() => renderWheels(S.config.games.wheels));
+$("wSel").onchange = () => { wCur = $("wSel").value; renderWheels(WHEELS); };
+$("wNew").onclick = () => {
+  const id = Math.random().toString(36).slice(2, 9);
+  WHEELS = [...WHEELS, { id, name: "Nouvelle roue", segments: ["Choix 1", "Choix 2", "Choix 3"], removeWinner: false }];
+  wCur = id; saveWheels("Roue créée : renomme-la et remplis ses cases");
+};
+$("wDel").onclick = () => {
+  if (WHEELS.length < 2) return toast("Garde au moins une roue");
+  const w = WHEELS.find(x => x.id === wCur);
+  if (!confirm(`Supprimer la roue « ${w.name} » ?`)) return;
+  WHEELS = WHEELS.filter(x => x !== w); wCur = ""; saveWheels("Roue supprimée");
+};
+const wApply = () => { const w = WHEELS.find(x => x.id === wCur); Object.assign(w, { name: $("wName").value.trim() || "Roue", segments: wSegments(), removeWinner: $("wRemove").checked }); };
+$("wSave").onclick = () => { wApply(); saveWheels("Roue enregistrée"); };
+$("diceGo").onclick = () => game("des", { count: +$("diceCount").value, faces: +$("diceFaces").value });
 function renderGames(g) {
-  $("gRoulette").checked = g.roulette; $("wGift").value = g.wheelGift || ""; $("wSeg").value = g.wheel.join("\n");
+  $("gRoulette").checked = g.roulette; $("wGift").value = g.wheelGift || ""; renderWheels(g.wheels);
   $("gRQuiz").value = g.rewards.quiz; $("gRCourse").value = g.rewards.course; $("gRDevine").value = g.rewards.devine;
   $("gDQuiz").value = g.durations.quiz; $("gDCourse").value = g.durations.course;
   $("quizList").value = g.quiz.map(x => `${x.q} | ${x.a.split("|").join(" | ")}`).join("\n");
@@ -561,10 +610,16 @@ document.querySelectorAll("[data-game]").forEach(b => b.onclick = () => game(b.d
 $("qGo").onclick = () => { if ($("qQ").value && $("qA").value) game("quiz", { question: $("qQ").value, answers: $("qA").value }); };
 $("pGo").onclick = () => game("sondage", { question: $("pQ").value || "Sondage", options: $("pO").value.split("\n").map(s => s.trim()).filter(Boolean), duration: +$("pD").value });
 $("dGo").onclick = () => game("devine", { max: +$("dMax").value || 100 });
-$("wGo").onclick = () => game("roue", { segments: $("wSeg").value.split("\n").map(s => s.trim()).filter(Boolean) });
+// la roue tourne avec les cases affichées : modifications enregistrées d'abord
+$("wGo").onclick = async () => {
+  wApply();
+  if (!WHEELS.find(x => x.id === wCur).segments.length) return toast("Ajoute au moins une case");
+  await saveSection("games", { wheels: WHEELS }, "C'est parti !");
+  game("roue", { wheel: wCur });
+};
 $("gStop").onclick = () => game("stop");
 $("saveGames").onclick = () => saveSection("games", {
-  roulette: $("gRoulette").checked, wheelGift: $("wGift").value.trim(), wheel: $("wSeg").value.split("\n").map(s => s.trim()).filter(Boolean),
+  roulette: $("gRoulette").checked, wheelGift: $("wGift").value.trim(), wheels: (wApply(), WHEELS),
   rewards: { quiz: +$("gRQuiz").value, course: +$("gRCourse").value, devine: +$("gRDevine").value },
   durations: { ...S.config.games.durations, quiz: +$("gDQuiz").value, course: +$("gDCourse").value },
   quiz: $("quizList").value.split("\n").map(l => l.split("|").map(s => s.trim())).filter(p => p.length >= 2 && p[0]).map(([q, ...a]) => ({ q, a: a.join("|").toLowerCase() })),
@@ -739,7 +794,23 @@ $("ciPresetSave").onclick = () => {
   $("ciPresetName").value = "";
   savePresets(list, `Préréglage « ${name} » enregistré`);
 };
-addEventListener("bl-tab", e => { if (e.detail === "infos") loadLiveInfo(); });
+addEventListener("bl-tab", e => { if (e.detail === "infos") { loadLiveInfo(); renderNotify(); } });
+// ---- annonce de live ----
+function renderNotify() {
+  const n = S.config.notify;
+  $("nfOn").checked = n.enabled; $("nfTw").checked = n.platforms.twitch; $("nfTt").checked = n.platforms.tiktok;
+  $("nfMention").value = n.mention || ""; $("nfMsg").value = n.message; $("nfUrls").value = "";
+  $("nfHas").textContent = n.hasUrls ? `${n.hasUrls} webhook(s) enregistré(s) : laisse le champ vide pour les garder, ou colle la liste complète pour la remplacer.` : "Aucun webhook enregistré.";
+}
+const nfData = () => ({ enabled: $("nfOn").checked, platforms: { twitch: $("nfTw").checked, tiktok: $("nfTt").checked }, mention: $("nfMention").value,
+  message: $("nfMsg").value, urls: $("nfUrls").value.trim() });
+$("nfSave").onclick = () => saveSection("notify", nfData(), "Annonce de live enregistrée").then(renderNotify);
+$("nfTest").onclick = async () => {
+  await saveSection("notify", nfData(), "Envoi du test…"); renderNotify();
+  const r = await post("/api/notify/test", { platform: $("nfTw").checked || !$("nfTt").checked ? "twitch" : "tiktok" });
+  toast(r.ok ? "Test envoyé : regarde ton Discord" : `Échec : ${r.error}`);
+};
+$("nfClear").onclick = () => { if (confirm("Effacer tous les webhooks enregistrés ?")) saveSection("notify", { clearUrls: true }, "Webhooks effacés").then(renderNotify); };
 
 // ---------- Mises à jour ----------
 let reloadPlanned = false;
@@ -791,6 +862,7 @@ function live() {
     if (m.kind === "event") { addChat(m.event); if (m.event.type !== "chat") refreshStats(); }
     if (m.kind === "stats") { S.stats = m.stats; renderStats(m.stats); }
     if (m.kind === "game") renderGame(m.state);
+    if (m.kind === "wheels") { S.config.games.wheels = m.wheels; renderWheels(m.wheels); }
     if (m.kind === "update") renderUpdate(m.update);
     if (m.kind === "log") addLogLine(m.log);
     if (m.kind === "liveinfo" && document.querySelector("#tab-infos.on")) { ciFill(m.info); ciFillTikTok(m.tiktok); }

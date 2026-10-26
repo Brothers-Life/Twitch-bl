@@ -15,6 +15,7 @@ const Stats = require("./lib/stats");
 const Bot = require("./lib/bot");
 const Updater = require("./lib/updater");
 const Media = require("./lib/media");
+const Notify = require("./lib/notify");
 
 // ---------- Journal : tout ce que le Hub affiche (et les erreurs) part dans BL Studio et dans hub/data/journal.txt ----------
 const LOGS = [];
@@ -57,6 +58,9 @@ const DEFAULT_CONFIG = {
   twitch: { channel: "", clientId: "zzli7imha4fcvwbi0k9igiglbkeaw3", token: "" },
   // infos du live : titre TikTok à copier et préréglages { id, name, title, gameId, gameName, tags, language, ttTitle, ttDesc }
   liveInfo: { tiktok: { title: "", desc: "", tags: "" }, presets: [] },
+  // annonce de début de live (webhooks Discord, un par ligne) ; {name} {platform} {title} {game} {url}
+  notify: { enabled: true, urls: "", mention: "", platforms: { twitch: true, tiktok: true }, last: {},
+    message: "🔴 {name} est en live sur {platform} ! {title}\n{url}" },
   // mises à jour : releases GitHub du dépôt, installées automatiquement hors live
   updates: { auto: true, repo: "Brothers-Life/Twitch-bl" },
   // musique en cours : source auto (applis de musique d'abord) ou une appli précise (spotify, deezer, youtube, apple, tidal, browser…)
@@ -135,6 +139,8 @@ class Hub {
     this.stats = new Stats(this, load("stats.json", {}));
     this.bot = new Bot(this, load("points.json", {}));
     this.games = new Games(this);
+    this.games.wheels();
+    this.notify = new Notify(this);
     this.twitch = new Twitch(this);
     this.tiktok = new TikTok(this);
     this.youtube = new YouTube(this);
@@ -209,6 +215,7 @@ class Hub {
     const c = JSON.parse(JSON.stringify(this.config.data));
     c.twitch.hasToken = !!c.twitch.token; c.twitch.token = "";
     c.streamelements.hasJwt = !!c.streamelements.jwt; c.streamelements.jwt = "";
+    c.notify.hasUrls = this.notify.urls().length; c.notify.urls = "";
     c.twitch.redirect = REDIRECT;
     c.twitch.login = this.twitch.user?.login || "";
     return c;
@@ -378,7 +385,8 @@ const server = http.createServer(async (req, res) => {
       const data = { ...body.data };
       if (sec === "twitch" && !data.token) delete data.token;
       if (sec === "streamelements" && !data.jwt) delete data.jwt;
-      for (const k of ["hasToken", "hasJwt", "redirect", "login"]) delete data[k];
+      if (sec === "notify") { if (data.clearUrls) data.urls = ""; else if (!String(data.urls || "").trim()) delete data.urls; delete data.clearUrls; delete data.last; }
+      for (const k of ["hasToken", "hasJwt", "hasUrls", "redirect", "login"]) delete data[k];
       hub.config.data[sec] = { ...hub.config.data[sec], ...data };
       hub.config.flush();
       hub.restart(sec);
@@ -391,6 +399,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, { ok: true, login: hub.twitch.user?.login || "" });
     }
     if (p === "/api/twitch/channel") return json(res, await applyChannel(body));
+    if (p === "/api/notify/test") return json(res, await hub.notify.send(body.platform === "tiktok" ? "tiktok" : "twitch", { test: true }));
     if (p === "/api/twitch/logout") { hub.config.data.twitch.token = ""; hub.config.flush(); hub.twitch.start(); return json(res, { ok: true }); }
     if (p === "/api/reconnect") { hub.restart(body.section); return json(res, { ok: true }); }
     if (p === "/api/test") {
@@ -539,6 +548,8 @@ function runAction(name, q, res) {
       hub.emit({ type: q.get("type") || "follow", ...base }, { test: true }); return json(res, { ok: true });
     }
     case "say": return json(res, { ok: hub.twitch.say(String(q.get("text") || "").slice(0, 400)) });
+    case "wheel": hub.games.start("roue", { wheel: q.get("id") || "" }); return json(res, { ok: true });
+    case "dice": hub.games.start("des", { count: +q.get("n") || 1, faces: +q.get("faces") || 6 }); return json(res, { ok: true });
     case "preset": {
       const pr = hub.config.data.liveInfo.presets.find(x => x.id === q.get("id"));
       if (!pr) return json(res, { error: "préréglage inconnu" }, 404);
