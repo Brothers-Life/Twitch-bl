@@ -2562,7 +2562,7 @@
       for (const [k, name] of [["tiktok", "TikTok"], ["youtube", "YouTube"]]) { const p = state.status?.[k] || {}; if (p.live === "on") add("ok", "Chat " + name + " connecté", p.detail || ""); }
     }
     const tt = localStorage.getItem("bl_tt_mode");
-    if (tt && !/off/.test(tt)) add("info", "TikTok partira avec « Lancer le live »", /key/.test(tt) ? "Clé TikTok directe : elle doit être recollée avant chaque live (Diffusion)." : "Par Restream.", { label: "Ouvrir Diffusion", run: () => goto("diffusion"), nav: true });
+    if (tt && !/off/.test(tt)) add("info", "TikTok partira avec « Lancer le live »", /key/.test(tt) ? "Clé TikTok directe : elle doit être recollée avant chaque live (Diffusion)." : /direct/.test(tt) ? "Avec la clé envoyée à OBS (Diffusion, Clé TikTok)." : "Par Restream.", { label: "Ouvrir Diffusion", run: () => goto("diffusion"), nav: true });
     return rows;
   }
   async function check(force) {
@@ -3651,7 +3651,7 @@
     try { const m = await vendor("aitum-multistream", "get_outputs"); r.outs = Array.isArray(m.outputs) ? m.outputs.map(o => String(o.name || "")) : null; } catch {}
     return r;
   }
-  const ttText = () => ({ relay: "Par Restream, réglé une fois pour toutes", key: "Clé directe : à recoller avant chaque live", off: "Retiré du live" }[store("bl_tt_mode")] || "Pas encore réglé");
+  const ttText = () => ({ relay: "Par Restream, réglé une fois pour toutes", key: "Clé directe : à recoller avant chaque live", direct: "Clé envoyée à OBS (carte Clé TikTok)", off: "Retiré du live" }[store("bl_tt_mode")] || "Pas encore réglé");
   // pose une clé sur la sortie principale d'OBS ; refuse pendant un live
   async function setMain(key) {
     if ((await obs("GetStreamStatus")).outputActive) throw new Error("tu es en live : la clé ne se change pas pendant la diffusion");
@@ -3718,7 +3718,7 @@
     flow = null; const t = ++token; $("skDots").innerHTML = ""; $("skPos").textContent = ""; $("skBack").hidden = true; $("skNext").textContent = "Terminer";
     const draw = (r, tw) => { const L = [
         ["twitch", "Twitch", !!(r?.main?.has && r.main.twitch), !r ? "Lecture d'OBS…" : !r.obs ? "OBS non connecté" : r.main?.has ? (r.main.twitch ? "Clé en place dans OBS" + (tw ? " · suivie automatiquement" : "") : "Sortie principale réglée sur " + r.main.name) : tw ? "Un clic : la clé se pose toute seule" : "Aucune clé"],
-        ["tiktok", "TikTok", ["relay", "key"].includes(store("bl_tt_mode")) || !!r?.outs?.some(n => /tiktok/i.test(n)), (!store("bl_tt_mode") && r?.outs?.some(n => /tiktok/i.test(n)) ? "Sortie « TikTok » déjà présente dans Aitum Multistream" : ttText()) + (r && r.obs && !r.vertical ? " · plugin Aitum Vertical absent" : "")],
+        ["tiktok", "TikTok", ["relay", "key", "direct"].includes(store("bl_tt_mode")) || !!r?.outs?.some(n => /tiktok/i.test(n)), (!store("bl_tt_mode") && r?.outs?.some(n => /tiktok/i.test(n)) ? "Sortie « TikTok » déjà présente dans Aitum Multistream" : ttText()) + (r && r.obs && !r.vertical ? " · plugin Aitum Vertical absent" : "")],
         ["youtube", "YouTube et autres plateformes", !!r?.outs?.length, !r ? "" : r.outs ? (r.outs.length ? "Sorties : " + r.outs.join(", ") : "Aucune sortie ajoutée") : "Plugin Aitum Multistream absent"]];
       $("skBody").innerHTML = `<h4>Où part ton live ?</h4><p>Une clé de stream dit à la plateforme que c'est bien toi qui diffuses. Elle se règle une fois (sauf TikTok en direct). Ne la montre jamais en live.</p>${r && !r.obs ? '<p class="wzmsg bad">OBS n\'est pas connecté : les clés se rangent dans OBS. <button class="btn small" id="skObs">Connecter OBS</button></p>' : ""}${r?.live ? '<p class="wzmsg">Tu es en live : les clés ne se changent pas pendant la diffusion.</p>' : ""}<div class="nets">${L.map(([k, n, ok, d]) => `<div class="net ${ok ? "ok" : ""}"><i></i><div><b>${n}</b><span>${esc(d)}</span></div><button class="btn ${ok ? "" : "primary"}" data-flow="${k}" aria-label="${ok ? "Modifier" : "Régler"} ${n}">${ok ? "Modifier" : "Régler"}</button></div>`).join("")}</div>`;
       $("skBody").querySelectorAll("[data-flow]").forEach(b => (b.onclick = () => go(b.dataset.flow))); if ($("skObs")) $("skObs").onclick = () => { dlg.close(); window.blGuide?.open("obs"); }; };

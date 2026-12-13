@@ -1340,7 +1340,15 @@
         <div class="row"><label>Jeu relancé : scène</label><select id="apGameScene"></select></div>
         <p class="hint" id="apInfo" style="margin-bottom:0">Les messages partent dans le chat Twitch (connexion Twitch requise).</p>
       </div>
-      <h3>TikTok</h3>
+      <h3>Clé TikTok</h3>
+      <div class="card">
+        <p class="hint" style="margin-top:0">TikTok LIVE Center ou appli TikTok : LIVE → diffuser sur PC. Copie l'URL du serveur et la clé de stream. TikTok change souvent la clé : recolle-la avant chaque live.</p>
+        <div class="row"><label>URL du serveur</label><input type="text" id="ttServer" placeholder="rtmp://…" autocomplete="off"></div>
+        <div class="row"><label>Clé de stream</label><input type="password" id="ttKey" autocomplete="off" placeholder="colle la clé ici"></div>
+        <div class="row"><span></span><button class="btn primary" id="ttKeySave">Envoyer à OBS</button></div>
+        <p class="hint" id="ttInfo" style="margin-bottom:0">La clé est envoyée directement à OBS : BL Studio ne la garde pas.</p>
+      </div>
+      <details style="margin:10px 0"><summary>Autre méthode : Restream ou service relais</summary>
       <div class="card">
         <p style="margin-top:0">Colle ta clé : BL Studio reconnaît d'où elle vient et règle le reste. Ensuite TikTok part avec « Lancer le live ».</p>
         <div class="row"><input type="password" id="ttAny" autocomplete="off" placeholder="clé Restream, ou URL puis clé TikTok" aria-label="Clé ou URL à enregistrer pour TikTok">
@@ -1356,6 +1364,7 @@
         </details>
         <div class="row" style="margin-bottom:0"><button class="btn small" id="ttOff">Retirer TikTok du live</button></div>
       </div>
+      </details>
       <h3>YouTube et autres plateformes</h3>
       <div class="card"><p class="hint" style="margin:0">La sortie <b>YouTube</b> est déjà créée dans le dock <b>Aitum Multistream</b> d'OBS : clique sur sa roue crantée et colle ta clé YouTube (YouTube Studio → Passer au direct → Clé de flux). Pour une autre plateforme : bouton + du même dock. Tout apparaît ici automatiquement.</p></div>
     </div>
@@ -3432,6 +3441,21 @@ async function ttTake(t) {
     paintTikTok(); renderDests().catch(() => {});
   } catch (e) { toast("OBS a refusé : " + e.message + " (plugin Aitum Vertical installé ?)"); }
 }
+// carte « Clé TikTok » : URL du serveur et clé envoyées telles quelles à OBS ; TikTok part ensuite avec « Lancer le live »
+$("ttServer").value = store("bl_tt_server") || (/^rtmps?:/i.test(localStorage.getItem("bl_tt_server") || "") ? localStorage.getItem("bl_tt_server") : "");
+$("ttKeySave").onclick = async () => {
+  const server = $("ttServer").value.trim(), key = $("ttKey").value.trim();
+  if (!isUrl(server)) return toast("L'URL du serveur doit commencer par rtmp:// ou rtmps://");
+  if (!ws || ws.readyState !== 1) return toast("OBS n'est pas connecté : connecte-le, puis renvoie la clé");
+  try {
+    await ttSend(server, key);
+    store("bl_tt_server", server); store("bl_tt_mode", "direct");
+    $("ttKey").value = "";
+    $("ttInfo").textContent = key ? "Serveur et clé envoyés à OBS. Prêt pour le live TikTok." : "Serveur envoyé à OBS (clé inchangée).";
+    toast("TikTok configuré dans OBS");
+    paintTikTok(); renderDests().catch(() => {});
+  } catch (e) { toast("OBS a refusé : " + e.message + " (plugin Aitum Vertical installé ?)"); }
+};
 $("ttAnySave").onclick = () => ttTake($("ttAny").value);
 $("ttAny").onkeydown = e => { if (e.key === "Enter") ttTake($("ttAny").value); };
 $("ttAny").onpaste = () => setTimeout(() => ttTake($("ttAny").value), 0);   // Ctrl+V dans le champ suffit
@@ -5872,7 +5896,7 @@ try { $("pwd").value = localStorage.getItem("bl_pwd") || ""; $("port").value = l
       for (const [k, name] of [["tiktok", "TikTok"], ["youtube", "YouTube"]]) { const p = state.status?.[k] || {}; if (p.live === "on") add("ok", "Chat " + name + " connecté", p.detail || ""); }
     }
     const tt = localStorage.getItem("bl_tt_mode");
-    if (tt && !/off/.test(tt)) add("info", "TikTok partira avec « Lancer le live »", /key/.test(tt) ? "Clé TikTok directe : elle doit être recollée avant chaque live (Diffusion)." : "Par Restream.", { label: "Ouvrir Diffusion", run: () => goto("diffusion"), nav: true });
+    if (tt && !/off/.test(tt)) add("info", "TikTok partira avec « Lancer le live »", /key/.test(tt) ? "Clé TikTok directe : elle doit être recollée avant chaque live (Diffusion)." : /direct/.test(tt) ? "Avec la clé envoyée à OBS (Diffusion, Clé TikTok)." : "Par Restream.", { label: "Ouvrir Diffusion", run: () => goto("diffusion"), nav: true });
     return rows;
   }
   async function check(force) {
@@ -6961,7 +6985,7 @@ try { $("pwd").value = localStorage.getItem("bl_pwd") || ""; $("port").value = l
     try { const m = await vendor("aitum-multistream", "get_outputs"); r.outs = Array.isArray(m.outputs) ? m.outputs.map(o => String(o.name || "")) : null; } catch {}
     return r;
   }
-  const ttText = () => ({ relay: "Par Restream, réglé une fois pour toutes", key: "Clé directe : à recoller avant chaque live", off: "Retiré du live" }[store("bl_tt_mode")] || "Pas encore réglé");
+  const ttText = () => ({ relay: "Par Restream, réglé une fois pour toutes", key: "Clé directe : à recoller avant chaque live", direct: "Clé envoyée à OBS (carte Clé TikTok)", off: "Retiré du live" }[store("bl_tt_mode")] || "Pas encore réglé");
   // pose une clé sur la sortie principale d'OBS ; refuse pendant un live
   async function setMain(key) {
     if ((await obs("GetStreamStatus")).outputActive) throw new Error("tu es en live : la clé ne se change pas pendant la diffusion");
@@ -7028,7 +7052,7 @@ try { $("pwd").value = localStorage.getItem("bl_pwd") || ""; $("port").value = l
     flow = null; const t = ++token; $("skDots").innerHTML = ""; $("skPos").textContent = ""; $("skBack").hidden = true; $("skNext").textContent = "Terminer";
     const draw = (r, tw) => { const L = [
         ["twitch", "Twitch", !!(r?.main?.has && r.main.twitch), !r ? "Lecture d'OBS…" : !r.obs ? "OBS non connecté" : r.main?.has ? (r.main.twitch ? "Clé en place dans OBS" + (tw ? " · suivie automatiquement" : "") : "Sortie principale réglée sur " + r.main.name) : tw ? "Un clic : la clé se pose toute seule" : "Aucune clé"],
-        ["tiktok", "TikTok", ["relay", "key"].includes(store("bl_tt_mode")) || !!r?.outs?.some(n => /tiktok/i.test(n)), (!store("bl_tt_mode") && r?.outs?.some(n => /tiktok/i.test(n)) ? "Sortie « TikTok » déjà présente dans Aitum Multistream" : ttText()) + (r && r.obs && !r.vertical ? " · plugin Aitum Vertical absent" : "")],
+        ["tiktok", "TikTok", ["relay", "key", "direct"].includes(store("bl_tt_mode")) || !!r?.outs?.some(n => /tiktok/i.test(n)), (!store("bl_tt_mode") && r?.outs?.some(n => /tiktok/i.test(n)) ? "Sortie « TikTok » déjà présente dans Aitum Multistream" : ttText()) + (r && r.obs && !r.vertical ? " · plugin Aitum Vertical absent" : "")],
         ["youtube", "YouTube et autres plateformes", !!r?.outs?.length, !r ? "" : r.outs ? (r.outs.length ? "Sorties : " + r.outs.join(", ") : "Aucune sortie ajoutée") : "Plugin Aitum Multistream absent"]];
       $("skBody").innerHTML = `<h4>Où part ton live ?</h4><p>Une clé de stream dit à la plateforme que c'est bien toi qui diffuses. Elle se règle une fois (sauf TikTok en direct). Ne la montre jamais en live.</p>${r && !r.obs ? '<p class="wzmsg bad">OBS n\'est pas connecté : les clés se rangent dans OBS. <button class="btn small" id="skObs">Connecter OBS</button></p>' : ""}${r?.live ? '<p class="wzmsg">Tu es en live : les clés ne se changent pas pendant la diffusion.</p>' : ""}<div class="nets">${L.map(([k, n, ok, d]) => `<div class="net ${ok ? "ok" : ""}"><i></i><div><b>${n}</b><span>${esc(d)}</span></div><button class="btn ${ok ? "" : "primary"}" data-flow="${k}" aria-label="${ok ? "Modifier" : "Régler"} ${n}">${ok ? "Modifier" : "Régler"}</button></div>`).join("")}</div>`;
       $("skBody").querySelectorAll("[data-flow]").forEach(b => (b.onclick = () => go(b.dataset.flow))); if ($("skObs")) $("skObs").onclick = () => { dlg.close(); window.blGuide?.open("obs"); }; };
