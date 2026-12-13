@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0c10">
+<title>Télécommande BL Studio</title>
+<style>
+  :root { --bg: #0b0c10; --panel: #15171d; --line: #2b2f3a; --txt: #f3efe9; --mute: #a6adba; --acc: #f5a524; --on-acc: #1a1204; --tally: #ff4d4f; --ok: #34d399; }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--txt); font: 16px/1.4 system-ui, "Segoe UI", Roboto, sans-serif; padding: 14px 14px calc(24px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 14px; margin: 22px 0 8px; color: var(--mute); font-weight: 600; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .pill { padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line); font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .pill.live { background: var(--tally); border-color: var(--tally); color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  button { font: inherit; font-weight: 700; color: var(--txt); background: var(--panel); border: 2px solid var(--line); border-radius: 14px; min-height: 64px; padding: 10px 12px; text-align: left; overflow-wrap: anywhere; }
+  button:active { transform: scale(.98); }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  button[aria-pressed=true] { border-color: var(--tally); box-shadow: inset 0 0 0 2px var(--tally); }
+  button small { display: block; font-weight: 600; color: var(--mute); font-size: 12.5px; margin-top: 2px; }
+  button.go { background: var(--acc); border-color: var(--acc); color: var(--on-acc); text-align: center; }
+  button.off small { color: var(--tally); }
+  .note { color: var(--mute); font-size: 14px; margin: 10px 0 0; }
+  .warn { margin-top: 14px; padding: 12px; border-radius: 12px; border: 1px solid var(--acc); }
+  #pair { max-width: 380px; margin: 12vh auto 0; }
+  #pair input { width: 100%; font: 700 30px/1.2 ui-monospace, Consolas, monospace; letter-spacing: .3em; text-align: center; padding: 14px 8px; border-radius: 14px; border: 2px solid var(--line); background: var(--panel); color: var(--txt); margin: 16px 0 10px; }
+  #pair button { width: 100%; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { button:active { transform: none; } }
+</style>
+</head>
+<body>
+<section id="pair" hidden>
+  <h1>Télécommande BL Studio</h1>
+  <p class="note">Tape le code à 6 chiffres affiché dans BL Studio, page Réglages, Télécommande.</p>
+  <label for="code" class="note">Code d'appairage</label>
+  <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*">
+  <button class="go" id="pairGo">Appairer ce téléphone</button>
+  <p class="note" id="pairMsg" role="status"></p>
+</section>
+<section id="main" hidden>
+  <header><h1>Télécommande</h1><span class="pill" id="live">Hors ligne</span></header>
+  <p class="warn" id="warn" role="status" hidden></p>
+  <h2>Scènes</h2><div class="grid" id="scenes"></div>
+  <h2>Son</h2><div class="grid" id="mics"></div>
+  <h2>Enregistrement</h2><div class="grid" id="rec"></div>
+  <h2 id="padsT">Sons</h2><div class="grid" id="pads"></div>
+  <p class="note" id="msg" role="status" aria-live="polite"></p>
+  <p class="note"><button id="forget" style="min-height:44px;border-width:1px;font-weight:600">Oublier ce téléphone</button></p>
+</section>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  let token = ""; try { token = localStorage.getItem("bl_remote") || ""; } catch {}
+  let key = "", timer = null;
+  const show = paired => { $("pair").hidden = paired; $("main").hidden = !paired; if (paired) loop(); else { clearTimeout(timer); $("code").focus(); } };
+  const say = t => { $("msg").textContent = t; clearTimeout(say.t); say.t = setTimeout(() => ($("msg").textContent = ""), 3000); };
+  const unpair = () => { token = ""; try { localStorage.removeItem("bl_remote"); } catch {} show(false); };
+  async function api(path, body) {
+    const r = await fetch(path, { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+    if (r.status === 401) { unpair(); throw new Error("appairage"); }
+    return r.json();
+  }
+  async function act(action, extra) {
+    try { const r = await api("/do", { action, ...extra }); say(r.ok ? "Envoyé" : r.error === "studio" ? "BL Studio n'est pas ouvert sur le PC" : "Refusé"); setTimeout(tick, 400); }
+    catch { say("Le PC ne répond pas"); }
+  }
+  async function tick() {
+    let s; try { s = await api("/state"); } catch (e) { if (e.message !== "appairage") { $("warn").hidden = false; $("warn").textContent = "Le PC ne répond pas. Vérifie que le téléphone est sur le même Wi-Fi."; } return; }
+    const st = s.studio;
+    $("live").textContent = st?.live ? "En live" : "Hors ligne"; $("live").className = "pill" + (st?.live ? " live" : "");
+    $("warn").hidden = !!(st && st.obs);
+    if (!st) $("warn").textContent = "BL Studio n'est pas ouvert sur le PC : ouvre-le pour piloter OBS d'ici.";
+    else if (!st.obs) $("warn").textContent = "OBS n'est pas connecté à BL Studio.";
+    const k = JSON.stringify(s); if (k === key) return; key = k;
+    const scenes = (st?.scenes || []).slice(0, 40), mics = (st?.mics || []).slice(0, 12);
+    $("scenes").innerHTML = scenes.map((n, i) => `<button data-i="${i}" aria-pressed="${n === st.scene}">${esc(n)}${n === st.scene ? "<small>À l'antenne</small>" : ""}</button>`).join("") || '<p class="note">Aucune scène reçue.</p>';
+    $("scenes").querySelectorAll("button").forEach(b => (b.onclick = () => act("scene", { name: scenes[b.dataset.i] })));
+    $("mics").innerHTML = mics.map((m, i) => `<button data-i="${i}" class="${m.muted ? "off" : ""}">${esc(m.name)}<small>${m.muted ? "Coupé" : "Ouvert"}</small></button>`).join("") || '<p class="note">Aucune source audio reçue.</p>';
+    $("mics").querySelectorAll("button").forEach(b => (b.onclick = () => act("togglemute", { source: mics[b.dataset.i].name })));
+    $("rec").innerHTML = st?.obs ? `<button id="bRec" aria-pressed="${!!st.rec}">${st.rec ? "Arrêter l'enregistrement" : "Enregistrer"}<small>${st.rec ? "En cours" : "À l'arrêt"}</small></button><button id="bRep">Garder ce moment<small>${st.replay ? "Replay prêt" : "Replay arrêté"}</small></button>` : "";
+    if ($("bRec")) { $("bRec").onclick = () => act("record"); $("bRep").onclick = () => act("replay"); }
+    $("padsT").hidden = !s.pads?.length;
+    $("pads").innerHTML = (s.pads || []).map((p, i) => `<button data-i="${i}">${esc(p)}</button>`).join("");
+    $("pads").querySelectorAll("button").forEach(b => (b.onclick = () => act("sound", { index: +b.dataset.i })));
+  }
+  function loop() { clearTimeout(timer); tick().finally(() => { if (token) timer = setTimeout(loop, document.hidden ? 5000 : 1500); }); }
+  async function pair() {
+    const code = $("code").value.replace(/\D/g, ""); if (code.length !== 6) return ($("pairMsg").textContent = "Le code a 6 chiffres.");
+    $("pairMsg").textContent = "Vérification…";
+    try {
+      const r = await fetch("/pair", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, name: /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Appareil" }) });
+      const j = await r.json();
+      if (j.ok && j.token) { token = j.token; try { localStorage.setItem("bl_remote", token); } catch {} $("code").value = ""; $("pairMsg").textContent = ""; key = ""; show(true); }
+      else $("pairMsg").textContent = j.error === "attends" ? `Trop d'essais : réessaie dans ${j.wait} minute(s).` : "Code refusé. Regarde le code affiché dans BL Studio : il change après chaque appairage.";
+    } catch { $("pairMsg").textContent = "Le PC ne répond pas."; }
+  }
+  $("pairGo").onclick = pair; $("code").addEventListener("keydown", e => { if (e.key === "Enter") pair(); });
+  $("forget").onclick = () => { if (confirm("Oublier ce téléphone ? Il faudra retaper un code.")) unpair(); };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && token) loop(); });
+  show(!!token);
+})();
+</script>
+</body>
+</html>

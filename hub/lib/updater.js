@@ -7,7 +7,7 @@ const https = require("https");
 const { spawn, execFile } = require("child_process");
 
 // jamais écrasés par une mise à jour (réglages, jetons, points, logo, stingers générés…)
-const KEEP = [/^sons\//, /^medias\//, /^hub\/data\//, /^logo\.png$/, /^logo-original\.png$/, /^nowplaying\.js$/, /^transitions\/stinger_custom_/];
+const KEEP = [/^sons\//, /^medias\//, /^hub\/data\//, /^logo\.png$/, /^logo-original\.png$/, /^nowplaying\.js$/, /^hub-key\.js$/,/^transitions\/stinger_custom_/];
 const CHECK_EVERY = 6 * 3600 * 1000;
 
 function get(url, { json = false, file = null, hops = 5, onProgress = null } = {}) {
@@ -133,19 +133,43 @@ class Updater {
       const files = walk(dir).filter(f => !KEEP.some(k => k.test(f)));
       if (!files.includes("version.json") || !files.includes("hub/hub.js")) throw new Error("archive incomplète");
       this.log(`${files.length} fichiers à mettre en place (réglages, logo, sons et transitions perso conservés)`);
-      // le lecteur de musique tourne : on l'arrête pour pouvoir remplacer son .exe
-      this.hub.media?.stop();
+      // le lecteur de musique tourne : on l'arrête (sans relance automatique) pour pouvoir remplacer son .exe
+      if (this.hub.media) { this.hub.media.hold = true; this.hub.media.stop(); }
       await new Promise(r => setTimeout(r, 800));
+      // chaque fichier remplacé est d'abord sauvegardé : si la copie échoue en route, tout est remis comme avant
+      const backup = path.join(tmp, "sauvegarde");
+      const placed = [];
       let n = 0;
-      for (const f of files) {
-        n++;
-        if (n % 200 === 0 || n === files.length) { this.step(65 + n / files.length * 30, `Copie des fichiers : ${n} / ${files.length}`); }
-        if (n % 1000 === 0) this.log(`Copiés : ${n} / ${files.length}`);
-        const dest = path.join(this.root, ...f.split("/"));
-        // transitions déjà présentes (souvent régénérées avec le logo de la chaîne) : on n'ajoute que les nouvelles
-        if (f.startsWith("transitions/") && fs.existsSync(dest)) continue;
-        fs.mkdirSync(path.dirname(dest), { recursive: true });
-        fs.copyFileSync(path.join(dir, ...f.split("/")), dest);
+      try {
+        for (const f of files) {
+          n++;
+          if (n % 200 === 0 || n === files.length) { this.step(65 + n / files.length * 30, `Copie des fichiers : ${n} / ${files.length}`); }
+          if (n % 1000 === 0) this.log(`Copiés : ${n} / ${files.length}`);
+          const dest = path.join(this.root, ...f.split("/"));
+          // transitions déjà présentes (souvent régénérées avec le logo de la chaîne) : on n'ajoute que les nouvelles
+          if (f.startsWith("transitions/") && fs.existsSync(dest)) continue;
+          const had = fs.existsSync(dest);
+          if (had) {
+            const b = path.join(backup, ...f.split("/"));
+            fs.mkdirSync(path.dirname(b), { recursive: true });
+            fs.copyFileSync(dest, b);
+          }
+          placed.push({ f, dest, had });
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          try { fs.copyFileSync(path.join(dir, ...f.split("/")), dest); }
+          catch (e) {
+            // programme en cours d'exécution (BLStudio.exe) : Windows interdit de l'écraser mais permet de le renommer
+            if (!/\.exe$/i.test(dest) || !["EBUSY", "EPERM", "EACCES"].includes(e.code)) throw e;
+            fs.renameSync(dest, `${dest}.old${Date.now()}`);
+            fs.copyFileSync(path.join(dir, ...f.split("/")), dest);
+          }
+        }
+      } catch (e) {
+        let lost = 0;
+        for (const p of placed.reverse()) {
+          try { p.had ? fs.copyFileSync(path.join(backup, ...p.f.split("/")), p.dest) : fs.rmSync(p.dest, { force: true }); } catch { lost++; }
+        }
+        throw Object.assign(e, { lost });
       }
       this.state.current = this.version();
       this.state.available = false;
@@ -158,7 +182,10 @@ class Updater {
       this.state.installing = false;
       this.state.error = `Mise à jour échouée : ${e.message}`;
       this.step(0, "");
-      this.log(this.state.error + " (rien n'a été cassé : la version actuelle reste en place)");
+      this.log(this.state.error + (e.lost
+        ? ` (${e.lost} fichier(s) n'ont pas pu être remis en place : relance l'installeur BL Studio pour réparer)`
+        : " (rien n'a été cassé : la version actuelle reste en place)"));
+      if (this.hub.media) { this.hub.media.hold = false; this.hub.media.start(); }
     } finally {
       setTimeout(() => fs.rm(tmp, { recursive: true, force: true }, () => {}), 5000);
     }
@@ -168,7 +195,8 @@ class Updater {
   // relance un Hub neuf (il attend que le port se libère) puis quitte celui-ci
   restart() {
     try { this.hub.config.flush(); this.hub.bot.points.flush(); } catch {}
-    spawn(process.execPath, [path.join(__dirname, "..", "hub.js"), "--restart"],
+    // les options de lancement (--app, --parent=…) sont transmises au nouveau Hub
+    spawn(process.execPath, [path.join(__dirname, "..", "hub.js"), "--restart", ...process.argv.slice(2).filter(a => a !== "--restart")],
       { cwd: path.join(__dirname, ".."), detached: true, stdio: "ignore", windowsHide: true }).unref();
     process.exit(0);
   }
@@ -176,12 +204,14 @@ class Updater {
   async tick() {
     await this.check();
     // installation automatique seulement hors live, pour ne jamais couper un stream
-    if (this.state.available && this.cfg.auto && !this.hub.twitch.live) await this.install();
+    // (Twitch, TikTok, YouTube, ou OBS qui diffuse d'après BL Studio)
+    if (this.state.available && this.cfg.auto && !this.hub.isLive()) await this.install();
   }
 
   start() {
     if (!this.cfg.repo) return;
-    setTimeout(() => this.tick(), 20000);
+    // 45 s : le temps que les plateformes et le dock BL Studio aient indiqué si un live est en cours
+    setTimeout(() => this.tick(), 45000);
     setInterval(() => this.tick(), CHECK_EVERY);
   }
 }

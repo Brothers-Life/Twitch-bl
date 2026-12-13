@@ -162,6 +162,7 @@
   .goal small { font-size: 15vh; }
   .goal b { font-size: 22vh; font-variant-numeric: tabular-nums; }
   .goal .bar { height: 14vh; border-radius: 7vh; background: rgba(255,255,255,.12); overflow: hidden; }
+  .goal.done .bar i { box-shadow: 0 0 4vh var(--c1); animation: bl-pop .6s; }
   .goal .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--c3), var(--c2), var(--c1)); border-radius: 7vh; transition: width 1s; }
 
   /* cadre webcam : coins + étiquette, centre transparent */
@@ -209,7 +210,7 @@
     perso: `<div class="chip perso"><small class="label">${esc(get("titre", "Personnage"))}</small>
              <strong>${esc(get("nom", "Mon perso"))}</strong><span>${esc(get("metier", "Métier"))}${get("info", "") ? " · " + esc(get("info")) : ""}</span></div>`,
     goal: `<div class="chip goal"><div class="row"><small class="label">${esc(get("label", "Objectif followers"))}</small>
-             <b>${esc(get("cur", "0"))} / ${esc(get("max", "100"))}</b></div><div class="bar"><i id="gbar"></i></div></div>`,
+             <b><span id="gcur">0</span> / ${esc(get("max", "100"))}</b></div><div class="bar"><i id="gbar"></i></div></div>`,
     camframe: `<div class="camframe"><div class="edge"></div><div class="c tl"></div><div class="c tr"></div><div class="c bl"></div><div class="c br"></div>
              ${get("nom", "") ? `<div class="name">${esc(get("nom"))}</div>` : ""}</div>`,
   };
@@ -217,11 +218,18 @@
 
   if (w === "countdown") {
     // OBS recharge la source à chaque affichage de la scène : le compte repart de zéro
-    const total = Math.max(0, parseFloat(get("min", "5"))) * 60000;
-    const end = Date.now() + total, done = get("done", "00:00");
+    // to=next : compte jusqu'au prochain live du planning (envoyé par le Hub)
+    let total = Math.max(0, parseFloat(get("min", "5"))) * 60000;
+    let end = Date.now() + total;
+    const done = get("done", "00:00");
+    if (get("to", "") === "next") {
+      end = 0;
+      blHub(m => { if (m.kind === "hello" || m.kind === "schedule") { end = m.next?.at || 0; total = Math.max(1, end - Date.now()); } });
+    }
     const tick = () => {
       const left = Math.max(0, end - Date.now()), s = Math.ceil(left / 1000);
-      $("t").textContent = left ? `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : done;
+      const p2 = n => String(n).padStart(2, "0"), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24;
+      $("t").textContent = !left ? done : d ? `${d} j ${p2(h)}:${p2(Math.floor(s / 60) % 60)}` : h ? `${h}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}` : `${p2(Math.floor(s / 60))}:${p2(s % 60)}`;
       if ($("bar")) $("bar").style.width = `${total ? 100 - left / total * 100 : 100}%`;
     };
     tick(); setInterval(tick, 250);
@@ -389,8 +397,25 @@
   }
 
   if (w === "goal") {
-    const cur = parseFloat(get("cur", "0")), max = parseFloat(get("max", "100")) || 1;
-    requestAnimationFrame(() => $("gbar").style.width = `${Math.min(100, cur / max * 100)}%`);
+    // source « manuel » : valeur fixe (cur) ; sinon compté en direct par le Hub depuis le début du live (+ « déjà acquis »)
+    const src = get("src", "manuel"), base = parseFloat(get("base", "0")) || 0, max = parseFloat(get("max", "100")) || 1;
+    const VAL = { follow: s => s.events.follow, sub: s => (s.events.sub || 0) + (s.events.giftsub || 0) + (s.events.member || 0), bits: s => s.bits,
+      dons: s => s.donations, diamants: s => s.diamonds, likes: s => s.likes, raid: s => s.events.raid };
+    const ADD = { follow: e => e.type === "follow" ? 1 : 0, sub: e => ["sub", "member"].includes(e.type) ? 1 : e.type === "giftsub" ? 1 : 0,
+      bits: e => e.type === "bits" ? e.amount || 0 : 0, dons: e => e.type === "donation" ? e.amount || 0 : 0, diamants: e => e.type === "gift" ? e.value || 0 : 0,
+      raid: e => e.type === "raid" ? 1 : 0 };
+    let counted = 0, extra = 0;
+    const show = () => {
+      const v = src === "manuel" ? parseFloat(get("cur", "0")) || 0 : base + counted + extra;
+      $("gcur").textContent = Math.round(v * 100) / 100;
+      $("gbar").style.width = `${Math.min(100, v / max * 100)}%`;
+      document.querySelector(".goal").classList.toggle("done", v >= max);
+    };
+    if (VAL[src]) blHub(m => {
+      if (m.stats) { counted = VAL[src](m.stats) || 0; extra = 0; show(); }
+      if (m.kind === "event" && ADD[src]) { const d = ADD[src](m.event); if (d) { extra += d; show(); } }
+    });
+    requestAnimationFrame(show);
   }
 </script>
 </body>

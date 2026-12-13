@@ -3,7 +3,8 @@
 //   course    : les spectateurs tapent !go pour s'inscrire, une course animée désigne le gagnant
 //   sondage   : vote en tapant le numéro d'une option
 //   devine    : deviner un nombre, le Hub indique plus/moins
-//   roue      : roue des gages (lancée depuis le dashboard ou par un cadeau TikTok)
+//   roue      : roues au choix (gages, choix, élimination…), lancées depuis BL Studio, le Stream Deck ou un cadeau TikTok
+//   des       : lancer de 1 à 6 dés (d4 à d100)
 //   roulette  : !roulette <mise> à tout moment, double ou perd ses points
 
 const norm = s => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
@@ -18,6 +19,15 @@ class Games {
 
   get cfg() { return this.hub.config.data.games; }
   get bot() { return this.hub.bot; }
+
+  // roues enregistrées ; la toute première est créée à partir de l'ancienne roue des gages
+  wheels() {
+    if (!Array.isArray(this.cfg.wheels) || !this.cfg.wheels.length) {
+      this.cfg.wheels = [{ id: "gages", name: "Roue des gages", segments: [...(this.cfg.wheel || [])], removeWinner: false },
+        { id: "choix", name: "Roue des choix", segments: ["Oui", "Non", "Relance !"], removeWinner: false }];
+    }
+    return this.cfg.wheels;
+  }
 
   // les réponses (quiz, nombre secret, votants) ne sont jamais envoyées aux overlays
   view() {
@@ -72,10 +82,32 @@ class Games {
       this.announce(`🔢 DEVINE LE NOMBRE entre 1 et ${max} : tape juste le nombre !`);
       this.later(d, () => this.finish({ text: `Temps écoulé ! C'était ${this.state.secret}` }));
     } else if (type === "roue") {
-      const segments = (opts.segments || this.cfg.wheel).filter(Boolean);
-      const index = Math.floor(Math.random() * segments.length);
-      this.state = { ...base, phase: "spin", segments, index, by: opts.by || "", endsAt: Date.now() + 6000 };
-      this.later(6000, () => this.finish({ text: segments[index], by: opts.by }, 9000));
+      const w = this.wheels().find(x => x.id === opts.wheel) || this.wheels()[0];
+      const segments = (opts.segments || w.segments).map(s => String(s).trim()).filter(Boolean);
+      if (!segments.length) return this.hub.log("hub", "avert", `Roue « ${w.name} » vide : ajoute des cases dans Mini-jeux`);
+      const name = opts.name || w.name, index = Math.floor(Math.random() * segments.length);
+      this.state = { ...base, phase: "spin", name, segments, index, by: opts.by || "", endsAt: Date.now() + 6000 };
+      this.later(6000, () => {
+        const won = segments[index];
+        // roue d'élimination : la case tirée disparaît pour le prochain tour
+        if (w.removeWinner && !opts.segments && !opts.test) {
+          const i = w.segments.findIndex(s => String(s).trim() === won);
+          if (i >= 0) { w.segments.splice(i, 1); this.hub.config.save(); this.hub.broadcast({ kind: "wheels", wheels: this.wheels() }); }
+        }
+        this.announce(`🎡 ${name} : ${won}`);
+        this.finish({ text: won, by: opts.by }, 9000);
+      });
+    } else if (type === "des") {
+      const count = Math.min(6, Math.max(1, Math.round(opts.count) || 1));
+      const faces = [4, 6, 8, 10, 12, 20, 100].includes(+opts.faces) ? +opts.faces : 6;
+      const values = Array.from({ length: count }, () => 1 + Math.floor(Math.random() * faces));
+      const total = values.reduce((a, b) => a + b, 0);
+      this.state = { ...base, phase: "roll", count, faces, values, total, by: opts.by || "", endsAt: Date.now() + 2600 };
+      this.later(2600, () => {
+        const text = count > 1 ? `${values.join(" + ")} = ${total}` : String(total);
+        this.announce(`🎲 ${count > 1 ? `${count}d${faces}` : `d${faces}`} : ${text}`);
+        this.finish({ text, values, total }, 7000);
+      });
     }
     this.push();
   }

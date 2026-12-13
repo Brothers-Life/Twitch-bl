@@ -8,6 +8,7 @@
   OBS > Outils > Paramètres du serveur WebSocket > « Activer le serveur », puis colle le mot de passe ici.
 -->
 <script src="theme.js"></script>
+<script src="hub-key.js"></script>
 <style>
   :root { --bg: #15110f; --panel: #1f1916; --line: #342a24; --txt: #f1e9e2; --mute: #a3958a; --acc: #de9425; --ok: #3ccf6e; --ko: #e5484d; }
   * { box-sizing: border-box; }
@@ -184,6 +185,12 @@
   .onair::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--ko); box-shadow: 0 0 8px var(--ko); }
   .stingercard b { display: block; font-size: 12px; margin-top: 5px; }
   .stingercard small { color: var(--mute); font-size: 11px; }
+  .ttmodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 10px 0 12px; }
+  .ttmode { display: grid; gap: 3px; align-content: start; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: none; color: inherit; cursor: pointer; }
+  .ttmode span { color: var(--mute); font-size: 12px; line-height: 1.4; }
+  .ttmode:hover { border-color: var(--acc); }
+  .ttmode.on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; background: rgba(222,148,37,.08); }
+  .ttsteps { margin: 8px 0; padding-left: 20px; display: grid; gap: 8px; }
 </style>
 </head>
 <body>
@@ -442,13 +449,19 @@
         <div class="row"><label>Jeu relancé : scène</label><select id="apGameScene"></select></div>
         <p class="hint" id="apInfo" style="margin-bottom:0">Les messages partent dans le chat Twitch (connexion Twitch requise).</p>
       </div>
-      <h3>Clé TikTok</h3>
+      <h3>TikTok</h3>
       <div class="card">
-        <p class="hint" style="margin-top:0">TikTok LIVE Center ou appli TikTok : LIVE → diffuser sur PC. Copie l'URL du serveur et la clé de stream. TikTok change souvent la clé : recolle-la avant chaque live.</p>
-        <div class="row"><label>URL du serveur</label><input type="text" id="ttServer" placeholder="rtmp://…" autocomplete="off"></div>
-        <div class="row"><label>Clé de stream</label><input type="password" id="ttKey" autocomplete="off" placeholder="colle la clé ici"></div>
-        <div class="row"><span></span><button class="btn primary" id="ttKeySave">Envoyer à OBS</button></div>
-        <p class="hint" id="ttInfo">La clé est envoyée directement à OBS : BL Studio ne la garde pas.</p>
+        <p style="margin-top:0">Colle ta clé : BL Studio reconnaît d'où elle vient et règle le reste. Ensuite TikTok part avec « Lancer le live ».</p>
+        <div class="row"><input type="password" id="ttAny" autocomplete="off" placeholder="clé Restream, ou URL puis clé TikTok" aria-label="Clé ou URL à enregistrer pour TikTok">
+          <button class="btn primary" id="ttPaste">Coller</button><button class="btn" id="ttAnySave">Enregistrer</button></div>
+        <p id="ttState" style="margin:8px 0"></p>
+        <details><summary>Où trouver la clé ?</summary>
+          <p style="margin:10px 0 4px"><b>Restream, à faire une seule fois</b> <button class="btn small" id="ttRelayOpen">Ouvrir Restream</button></p>
+          <p class="hint" style="margin-top:0">Channels, Add Channel, TikTok LIVE : connecte-toi à TikTok. Puis copie ta clé Restream (Settings, Streaming setup). Elle ne change jamais.</p>
+          <p style="margin:10px 0 4px"><b>TikTok directement, à chaque live</b> <button class="btn small" id="ttOpen">Ouvrir TikTok LIVE</button></p>
+          <p class="hint" style="margin:0">Clique « Go LIVE », copie l'URL du serveur et colle-la ici, puis pareil pour la clé. L'URL est retenue : les fois suivantes, seule la clé est à coller.</p>
+        </details>
+        <div class="row" style="margin-bottom:0"><button class="btn small" id="ttOff">Retirer TikTok du live</button></div>
       </div>
       <h3>YouTube et autres plateformes</h3>
       <div class="card"><p class="hint" style="margin:0">La sortie <b>YouTube</b> est déjà créée dans le dock <b>Aitum Multistream</b> d'OBS : clique sur sa roue crantée et colle ta clé YouTube (YouTube Studio → Passer au direct → Clé de flux). Pour une autre plateforme : bouton + du même dock. Tout apparaît ici automatiquement.</p></div>
@@ -539,6 +552,7 @@ function connect() {
       setStatus("Connecté", true);
       $("login").hidden = true; $("app").hidden = false;
       refreshAll();
+      syncTwitchKey();
     } else if (op === 7) {
       const p = pending.get(d.requestId); pending.delete(d.requestId);
       if (!p) return;
@@ -550,6 +564,47 @@ function connect() {
     $("login").hidden = false; $("app").hidden = true;
   };
 }
+
+// ---------- Twitch branché en direct : le Hub récupère la clé de stream du compte connecté, on la pose dans OBS ----------
+let twKeyBusy = false, twKeyHint = false;
+async function syncTwitchKey() {
+  if (twKeyBusy || !ws || ws.readyState !== 1) return;
+  twKeyBusy = true;
+  try {
+    const r = await (await fetch(HUB + "/api/twitch/streamkey", { headers: { "X-BL": "1" } })).json();
+    if (r.error === "scope" && !twKeyHint) { twKeyHint = true; toast("Reconnecte-toi à Twitch (Connexions) : ta clé de stream se réglera toute seule"); }
+    if (!r.key) return;
+    const s = (await call("GetStreamServiceSettings")).streamServiceSettings || {};
+    const isTwitch = /twitch/i.test(s.service || "") || /twitch|live-video\.net/i.test(s.server || "");
+    if (s.key === r.key && isTwitch) return;      // déjà en place
+    if (s.key && !isTwitch) return;                // flux principal réglé sur une autre plateforme : on n'y touche pas
+    if ((await call("GetStreamStatus")).outputActive) return;   // jamais pendant un live
+    await call("SetStreamServiceSettings", { streamServiceType: "rtmp_common", streamServiceSettings: { service: "Twitch", server: "auto", key: r.key } });
+    toast(`Twitch branché (${r.login}) : clé de stream réglée automatiquement`);
+    renderDests();
+  } catch {} finally { twKeyBusy = false; }
+}
+
+// passerelle pour le reste de l'appli (dans app.html, cette partie OBS est isolée du tableau de bord)
+window.blObs = {
+  syncTwitchKey,
+  // commande OBS pour les onglets de l'appli (Régie) : échoue vite si OBS n'est pas là ou ne répond pas
+  call(type, data) {
+    if (!ws || ws.readyState !== 1) return Promise.reject(new Error("OBS n'est pas connecté"));
+    const late = new Promise((_, no) => setTimeout(() => no(new Error("OBS ne répond pas")), 6000));
+    late.catch(() => {});
+    return Promise.race([call(type, data), late]);
+  },
+  // OBS diffuse-t-il ? true / false, null si OBS n'est pas connecté ou ne répond pas
+  async busy() {
+    if (!ws || ws.readyState !== 1) return null;
+    const late = new Promise((_, no) => setTimeout(() => no(new Error("délai")), 4000));
+    late.catch(() => {});
+    if ((await Promise.race([call("GetStreamStatus"), late])).outputActive) return true;
+    const v = await Promise.race([vendor("aitum-vertical-canvas", "status"), late]).catch(() => ({}));
+    return !!v.streaming;
+  },
+};
 
 // ---------- Dossier d'installation (fourni par le Hub, sinon déduit de l'adresse de la page) ----------
 const HUB = location.protocol.startsWith("http") ? "" : "http://127.0.0.1:3939";
@@ -590,6 +645,7 @@ async function syncVertical(scene) {
   } catch (e) { $("linkStatus").textContent = `Vertical non changé (${e.message}). Pas de scène « V · ${scene} » ?`; }
 }
 function onEvent(type, data) {
+  if (window.blObsTap) { try { window.blObsTap(type, data); } catch {} }   // écoute des modules de l'appli (vu-mètres, séquences)
   if (type === "CurrentProgramSceneChanged") { current = data.sceneName; renderScenes(); syncVertical(current); applySceneMix(current); updateTopbar(); }
   if (type === "InputVolumeMeters") onMeters(data.inputs);
   if (type === "CurrentSceneCollectionChanged" && !reloadingCollection) setTimeout(refreshAll, 800);
@@ -948,7 +1004,7 @@ const HUB_PAGES = { "hub:alertes": ["alertes.html", 1000, 400, {}], "hub:chat": 
 const LABELS = { w: "Type", min: "Durée (min)", done: "Texte à la fin", bar: "Barre (1/0)", label: "Libellé", date: "Date (1/0)", title: "Titre",
   sub: "Sous-titre", dot: "Point live (1/0)", logo: "Logo (1/0)", channel: "Pseudo Twitch", max: "Max", fade: "Disparition (s)", msgs: "Messages (séparés par |)",
   tag: "Étiquette", speed: "Vitesse", items: "Réseaux (RÉSEAU:pseudo|…)", every: "Rotation (s)", nom: "Nom", metier: "Métier", info: "Info", titre: "Titre",
-  cur: "Actuel", cover: "Pochette (1/0)", progress: "Progression (1/0)", source: "Source (1/0)", id: "Identifiant du compteur",
+  cur: "Actuel (source manuel)", src: "Source (follow, sub, bits, dons, diamants, raid, likes, manuel)", base: "Déjà acquis", to: "Jusqu'à (next = prochain live du planning)", cover: "Pochette (1/0)", progress: "Progression (1/0)", source: "Source (1/0)", id: "Identifiant du compteur",
   detail: "Détail par plateforme (1/0)", n: "Nombre de lignes", text: "Texte", anim: "Animation (glow, type, wave, pulse, none)", size: "Taille" };
 const DEFAULTS = {
   chat: { channel: "", max: 8, fade: 30 }, ticker: { tag: "INFO", msgs: "Bienvenue sur le live|Rejoins le serveur|N'oublie pas le follow", speed: 1 },
@@ -956,7 +1012,7 @@ const DEFAULTS = {
   perso: { titre: "Personnage", nom: "Mon perso", metier: "Métier", info: "Ville" },
   counter: { id: "morts", label: "Morts" }, viewers: { label: "Spectateurs", detail: 1 }, uptime: { label: "En live depuis" },
   leaderboard: { title: "Top points", n: 5 }, text: { text: "Bienvenue !", anim: "glow", size: 1 },
-  goal: { label: "Objectif followers", cur: 0, max: 100 }, camframe: { nom: "" }, music: { label: "En écoute", cover: 1, progress: 1, source: 1 }, clock: { date: 1 },
+  goal: { label: "Objectif followers", src: "follow", base: 0, max: 100 }, camframe: { nom: "" }, music: { label: "En écoute", cover: 1, progress: 1, source: 1 }, clock: { date: 1 },
   badge: { title: "MA CHAÎNE", sub: "Live", dot: 1, logo: 1 }, countdown: { min: 5, done: "00:00", bar: 1 },
 };
 const SIZES = { chat: [520, 640], ticker: [1920, 70], socials: [620, 120], perso: [560, 150], goal: [600, 130], camframe: [520, 300],
@@ -1033,6 +1089,7 @@ function widgetTests(file, u) {
     ["Sondage", () => hubPost("/api/game", { action: "sondage", options: { test: true, question: "Sondage de test", options: ["Oui", "Non", "Peut-être"], duration: 20 } })],
     ["Quiz", () => hubPost("/api/game", { action: "quiz", options: { test: true, duration: 20 } })],
     ["Roue", () => hubPost("/api/game", { action: "roue", options: { test: true } })],
+    ["Dés", () => hubPost("/api/game", { action: "des", options: { test: true, count: 2, faces: 6 } })],
     ["Devine le nombre", () => hubPost("/api/game", { action: "devine", options: { test: true, duration: 20 } })],
     ["Arrêter", () => hubPost("/api/game", { action: "stop" })], reload];
   if (w === "counter") { const id = u.searchParams.get("id") || "morts";
@@ -1110,7 +1167,7 @@ async function renderTexts() {
 const ID_FIELDS = { name: "idName", tagline: "idTagline", server: "idServer", character: "idCharacter", job: "idJob", city: "idCity" };
 const SOC_FIELDS = { twitch: "idTwitch", tiktok: "idTiktok", youtube: "idYoutube", discord: "idDiscord", instagram: "idInstagram", x: "idX" };
 let brand = null;
-const hubPost = (url, body) => fetch(HUB + url, { method: "POST", headers: { "Content-Type": "application/json", "X-BL": "1" }, body: JSON.stringify(body) }).then(r => r.json());
+const hubPost = (url, body) => fetch(HUB + url, { method: "POST", headers: { "Content-Type": "application/json", "X-BL": "1", "X-BL-Key": window.__BL_KEY || "" }, body: JSON.stringify(body) }).then(r => r.json());
 async function loadIdentity() {
   try { brand = (await (await fetch(HUB + "/api/state")).json()).config.brand; } catch { return; }
   for (const [k, id] of Object.entries(ID_FIELDS)) $(id).value = brand[k] || "";
@@ -1188,6 +1245,10 @@ const vendor = async (vendorName, requestType, requestData = {}) =>
   (await call("CallVendorRequest", { vendorName, requestType, requestData })).responseData || {};
 const hms = ms => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
 let dests = [];
+// TikTok : déduit de la clé collée dans l'onglet Diffusion (relay = Restream, key = clé TikTok, off = retiré)
+const ttMode = () => { const m = store("bl_tt_mode"); return ["relay", "key", "off"].includes(m) ? m : ""; };   // "" = pas réglé ici (clé mise à la main dans OBS)
+let ttFresh = false;   // mode clé : une clé a été envoyée à OBS pour le live à venir
+const onAir = d => d.live && !d.cam;
 async function readDests() {
   const list = [];
   try {
@@ -1197,7 +1258,9 @@ async function readDests() {
   } catch {}
   try {
     const v = await vendor("aitum-vertical-canvas", "status");
-    if (v.success) list.push({ id: "vertical", label: "TikTok (vertical)", canvas: "9:16", live: !!v.streaming, info: v.streaming ? "En direct" : "Hors ligne" });
+    const mode = ttMode();
+    if (v.success && mode !== "off") list.push({ id: "vertical", label: mode === "relay" ? "TikTok (via Restream)" : "TikTok", canvas: "9:16", live: !!v.streaming,
+      info: v.streaming ? "En direct" : mode === "key" && !ttFresh ? "Pas de clé pour ce live" : "Hors ligne" });
   } catch {}
   try {
     const m = await vendor("aitum-multistream", "get_outputs");
@@ -1207,25 +1270,25 @@ async function readDests() {
 }
 async function startDest(d) {
   if (d.id === "main") return call("StartStream");
-  if (d.id === "vertical") return vendor("aitum-vertical-canvas", "start_streaming");
+  if (d.id === "vertical") return vendor("aitum-vertical-canvas", d.cam ? "start_virtual_camera" : "start_streaming");
   return vendor("aitum-multistream", "start_output", { name: d.name });
 }
 async function stopDest(d) {
   if (d.id === "main") return call("StopStream");
-  if (d.id === "vertical") return vendor("aitum-vertical-canvas", "stop_streaming");
+  if (d.id === "vertical") return vendor("aitum-vertical-canvas", d.cam ? "stop_virtual_camera" : "stop_streaming");
   return vendor("aitum-multistream", "stop_output", { name: d.name });
 }
 // barre du haut de l'appli : état du live, durée, scène en cours, bouton lancer / terminer
 function updateTopbar() {
   if (!$("livePill")) return;
-  const live = dests.some(d => d.live), main = dests.find(d => d.id === "main" && d.live);
+  const live = dests.some(onAir), main = dests.find(d => d.id === "main" && d.live);
   $("livePill").classList.toggle("on", live);
   $("livePill").textContent = live ? `En direct${main ? " · " + main.info.split(" ")[0] : ""}` : "Hors ligne";
   $("sceneChip").innerHTML = current ? `Scène <b>${esc(current)}</b>` : "";
   $("topGo").textContent = live ? "Terminer le live" : "Lancer le live";
   $("topGo").classList.toggle("stop", live);
 }
-if ($("topGo")) $("topGo").onclick = () => (dests.some(d => d.live) ? $("stopLive") : $("goLive")).click();
+if ($("topGo")) $("topGo").onclick = () => (dests.some(onAir) ? $("stopLive") : $("goLive")).click();
 async function renderDests() {
   if (!$("dests")) return;
   dests = await readDests();
@@ -1238,7 +1301,7 @@ async function renderDests() {
         : d.live === false ? `<button class="btn small primary" data-start="${i}">Démarrer</button>`
         : `<button class="btn small" data-start="${i}">Démarrer</button><button class="btn small" data-stop="${i}">Arrêter</button>`}</div>
     </div>`).join("") || '<p class="hint">Aucune sortie trouvée : vérifie que les plugins Aitum Vertical et Multistream sont installés.</p>';
-  const on = dests.filter(d => d.live).length;
+  const on = dests.filter(onAir).length;
   $("liveSum").innerHTML = on ? `<span class="onair">${on} plateforme${on > 1 ? "s" : ""} en direct</span>` : "Hors ligne";
   $("dests").querySelectorAll("[data-start]").forEach(b => b.onclick = async () => { try { await startDest(dests[b.dataset.start]); } catch (e) { toast(e.message); } setTimeout(renderDests, 1500); });
   $("dests").querySelectorAll("[data-stop]").forEach(b => b.onclick = async () => { try { await stopDest(dests[b.dataset.stop]); } catch (e) { toast(e.message); } setTimeout(renderDests, 1500); });
@@ -1281,14 +1344,25 @@ async function setCountdowns(min) {
     else await call("SetInputSettings", { inputName: i.inputName, inputSettings: { url: u.toString() } });
   }
 }
-async function startAll() { for (const d of dests) if (!d.live) { try { await startDest(d); } catch (e) { toast(`${d.label} : ${e.message}`); } } }
-async function stopAll() { for (const d of dests) if (d.live !== false) { try { await stopDest(d); } catch {} } }
+async function startAll() {
+  for (const d of dests) if (!d.live) {
+    // clé TikTok valable pour un seul live : sans clé neuve, on ne lance pas TikTok avec celle d'avant
+    if (d.id === "vertical" && ttMode() === "key" && !ttFresh) { toast("TikTok laissé de côté : pas de clé pour ce live"); continue; }
+    try { await startDest(d); } catch (e) { toast(`${d.label} : ${e.message}`); }
+  }
+}
+async function stopAll() { for (const d of dests) if (d.live !== false) { try { await stopDest(d); } catch {} } ttFresh = false; paintTikTok(); }
 
 $("goLive").onclick = async () => {
-  if (!confirm(ap.on ? `Lancer le live partout ?\n\nPilote automatique : « ${ap.start} » avec ${ap.min} min de compte à rebours, puis « ${ap.after} ».`
-                     : "Lancer le live sur toutes les plateformes configurées ?")) return;
+  const tt = { relay: "TikTok : part par Restream.",
+    key: ttFresh ? "TikTok : clé prête." : "TikTok : pas de clé pour ce live, il ne partira pas (onglet Diffusion pour la coller).", off: "" }[ttMode()] || "";
+  if (!confirm((ap.on ? `Lancer le live partout ?\n\nPilote automatique : « ${ap.start} » avec ${ap.min} min de compte à rebours, puis « ${ap.after} ».`
+                      : "Lancer le live sur toutes les plateformes configurées ?") + (tt ? "\n\n" + tt : ""))) return;
   goLiveFlow();
 };
+// ouverts aux modules de BL Studio (lancement en un clic, « Mes DA »)
+window.blGoLiveFlow = () => goLiveFlow();
+window.blDA = { get: () => da, customs: () => customs, set(d) { Object.assign(da, d); renderDA(); renderStingers(); $("applyDA").click(); } };
 async function goLiveFlow() {
   clearTimeout(apTimer);
   if (ap.on) { await goScene(ap.start); if (ap.min > 0) await setCountdowns(ap.min); }
@@ -1328,23 +1402,65 @@ setInterval(async () => {
     apGameWas = !!r.running;
   } catch {}
 }, 5000);
-try { $("ttServer").value = localStorage.getItem("bl_tt_server") || ""; } catch {}
-$("ttKeySave").onclick = async () => {
-  const server = $("ttServer").value.trim(), key = $("ttKey").value.trim();
-  if (!/^rtmps?:\/\//.test(server)) return toast("L'URL du serveur doit commencer par rtmp:// ou rtmps://");
+// ---------- TikTok : un champ, on colle la clé, BL Studio reconnaît d'où elle vient ----------
+const RESTREAM_RTMP = "rtmp://live.restream.io/live";
+const isUrl = t => /^rtmps?:\/\//i.test(t), isRestream = t => /restream\.io/i.test(t);
+function paintTikTok() {
+  const mode = ttMode(), done = store("bl_tt_relay");
+  $("ttState").textContent = {
+    relay: `TikTok part par Restream${done ? ", réglé le " + new Date(done).toLocaleDateString("fr-FR") : ""}. Rien à refaire avant tes lives.`,
+    key: ttFresh ? "Clé TikTok prête : TikTok partira avec « Lancer le live »." : "TikTok donne une nouvelle clé à chaque live : colle celle du prochain.",
+    off: "TikTok est retiré du live. Colle une clé pour le remettre.",
+  }[mode] || "Pas encore réglé.";
+  $("ttOff").hidden = mode === "off" || !mode;
+}
+// serveur (et clé) du flux vertical, rangés dans OBS par le plugin Aitum Vertical
+async function ttSend(server, key) {
+  const a = await vendor("aitum-vertical-canvas", "update_stream_server", { stream_server: server, index: 0 });
+  if (a.success === false) throw new Error(a.error || "refusé");
+  if (!key) return;
+  const b = await vendor("aitum-vertical-canvas", "update_stream_key", { stream_key: key, index: 0 });
+  if (b.success === false) throw new Error(b.error || "refusé");
+}
+// ce qui est collé : URL d'un serveur, clé Restream (commence par « re_ ») ou clé TikTok
+async function ttTake(t) {
+  t = (t || "").trim();
+  if (!t) return toast("Rien à enregistrer : copie d'abord ta clé");
+  if (/\s/.test(t) || t.length < 8) return toast("Ce texte ne ressemble ni à une clé ni à une URL de serveur");
+  if (!isUrl(t) && !/^re_/i.test(t) && !isUrl(store("bl_tt_server") || "")) return toast("Colle d'abord l'URL du serveur (rtmp://…), puis la clé");
+  // la clé est rangée dans OBS : sans OBS connecté, la demande resterait sans réponse
+  if (!ws || ws.readyState !== 1) return toast("OBS n'est pas connecté : connecte-le, puis recolle ta clé");
   try {
-    const a = await vendor("aitum-vertical-canvas", "update_stream_server", { stream_server: server, index: 0 });
-    if (a.success === false) throw new Error(a.error || "refusé");
-    if (key) {
-      const b = await vendor("aitum-vertical-canvas", "update_stream_key", { stream_key: key, index: 0 });
-      if (b.success === false) throw new Error(b.error || "refusé");
+    if (isUrl(t)) {
+      await ttSend(t, "");
+      store("bl_tt_server", t);
+      toast(isRestream(t) ? "Serveur Restream enregistré : colle maintenant ta clé Restream" : "URL TikTok enregistrée : colle maintenant la clé");
+    } else if (/^re_/i.test(t)) {
+      await ttSend(RESTREAM_RTMP, t);
+      store("bl_tt_server", RESTREAM_RTMP); store("bl_tt_mode", "relay"); store("bl_tt_relay", Date.now());
+      toast("Restream enregistré : TikTok partira avec « Lancer le live »");
+    } else {
+      const server = store("bl_tt_server") || "";
+      if (!isUrl(server)) return toast("Colle d'abord l'URL du serveur (rtmp://…), puis la clé");
+      await ttSend(server, t);
+      if (isRestream(server)) { store("bl_tt_mode", "relay"); store("bl_tt_relay", Date.now()); toast("Restream enregistré : TikTok partira avec « Lancer le live »"); }
+      else { store("bl_tt_mode", "key"); ttFresh = true; toast("Clé TikTok prête pour ce live"); }
     }
-    try { localStorage.setItem("bl_tt_server", server); } catch {}
-    $("ttKey").value = "";
-    $("ttInfo").textContent = key ? "Serveur et clé envoyés à OBS. Prêt pour le live TikTok." : "Serveur envoyé à OBS (clé inchangée).";
-    toast("TikTok configuré dans OBS");
-  } catch (e) { toast("OBS a refusé : " + e.message); }
+    $("ttAny").value = "";
+    paintTikTok(); renderDests().catch(() => {});
+  } catch (e) { toast("OBS a refusé : " + e.message + " (plugin Aitum Vertical installé ?)"); }
+}
+$("ttAnySave").onclick = () => ttTake($("ttAny").value);
+$("ttAny").onkeydown = e => { if (e.key === "Enter") ttTake($("ttAny").value); };
+$("ttAny").onpaste = () => setTimeout(() => ttTake($("ttAny").value), 0);   // Ctrl+V dans le champ suffit
+$("ttPaste").onclick = async () => {
+  try { ttTake(await navigator.clipboard.readText()); }
+  catch { $("ttAny").focus(); toast("Presse-papiers inaccessible ici : fais Ctrl+V dans le champ"); }
 };
+$("ttOff").onclick = () => { store("bl_tt_mode", "off"); paintTikTok(); renderDests().catch(() => {}); toast("TikTok retiré du live"); };
+$("ttRelayOpen").onclick = () => window.open("https://app.restream.io/channel", "_blank", "noopener");
+$("ttOpen").onclick = () => window.open("https://livecenter.tiktok.com/producer", "_blank", "noopener");
+paintTikTok();
 setInterval(() => { if (document.body.classList.contains("obs-on") || $("app")?.hidden === false) renderDests().catch(() => {}); }, 4000);
 
 // ---------- Onglet Musique & compteurs ----------
@@ -2046,7 +2162,10 @@ async function renderDeck() {
   const counters = (await (await fetch(HUB + "/api/state")).json()).config.counters || {};
   const { transitions } = await call("GetSceneTransitionList").catch(() => ({ transitions: [] }));
   const groups = [
-    ["Live", [["Lancer le live (pilote automatique)", u("golive")], ["Terminer le live", u("stoplive")], ["Enregistrement marche / arrêt", u("record")], ["Sauver le replay", u("replay")]]],
+    ["Live", [["Lancer le live (pilote automatique)", u("golive")], ["Terminer le live", u("stoplive")], ["Enregistrement marche / arrêt", u("record")], ["Sauver le replay", u("replay")], ["Garder le moment fort (replay, clip, marqueur)", u("moment")]]],
+    ["Roues et dés", [...((await (await fetch(HUB + "/api/state")).json()).config.games.wheels || []).map(w => [`Faire tourner « ${w.name} »`, u("wheel", { id: w.id })]),
+      ...[[1, 6], [2, 6], [1, 20], [1, 100]].map(([n, f]) => [`Lancer ${n > 1 ? n : "un"} d${f}`, u("dice", { n, faces: f })])]],
+    ["Formules de live", ((window.blFormulas && window.blFormulas.all()) || []).map(f => [`Appliquer « ${f.name} »`, u("formula", { name: f.name })])],
     ["Scènes", scenes.map(n => [n, u("scene", { name: n })])],
     ["Audio", [...(mic ? [[`Couper / réactiver « ${mic} »`, u("togglemute", { source: mic })]] : []),
       ...inputs.filter(isAudio).filter(i => i.inputName !== mic).map(i => [`Couper / réactiver « ${i.inputName} »`, u("togglemute", { source: i.inputName })])]],

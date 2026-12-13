@@ -4,6 +4,7 @@ hub/node_modules/
 logo.png
 logo-original.png
 nowplaying.js
+hub-key.js
 branding/
 # Transitions générées : publiées dans le zip des releases (version sans marque)
 transitions/
@@ -15,6 +16,8 @@ outils/branding.py
 __pycache__/
 # Programmes compilés : construits par outils/publier.py
 hub/media/*.exe
+BLStudio.exe
+*.exe.old*
 # Sons et images ajoutés par la chaîne (soundboard, alertes)
 sons/
 medias/

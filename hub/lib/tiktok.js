@@ -34,6 +34,13 @@ class TikTok {
       const diamonds = (gift.diamondCount || 0) * count;
       this.hub.emit({ type: "gift", platform: "tiktok", user: name(d.user), gift: gift.giftName || gift.name || "Cadeau", amount: count, value: diamonds });
     });
+    // champs lus avec repli : les messages TikTok changent de forme d'une version à l'autre
+    const on = (ev, fn) => { if (ev) conn.on(ev, d => { try { fn(d || {}); } catch (e) { this.hub.log("tiktok", "erreur", String(e.message).slice(0, 120)); } }); };
+    on(WebcastEvent.SUB_NOTIFY, d => this.hub.emit({ type: "sub", platform: "tiktok", user: d.user ? name(d.user) : d.nickname || "Quelqu'un", months: d.subMonth || 0 }));
+    on(WebcastEvent.SUPER_FAN_JOIN, d => this.hub.emit({ type: "member", platform: "tiktok", user: name(d.user), level: "Super fan" }));
+    on(WebcastEvent.QUESTION_NEW, d => { const q = String(d.questionText || d.questionDetails?.questionText || d.questionDetails?.content || "").trim();
+      if (q) this.hub.emit({ type: "chat", platform: "tiktok", user: name(d.user || d.questionDetails?.user), message: "Question : " + q.slice(0, 300), question: true }); });
+    on(WebcastEvent.MEMBER, () => this.hub.stats.addJoin());
     conn.on(WebcastEvent.FOLLOW, d => this.hub.emit({ type: "follow", platform: "tiktok", user: name(d.user) }));
     conn.on(WebcastEvent.SHARE, d => this.hub.emit({ type: "share", platform: "tiktok", user: name(d.user) }));
     conn.on(WebcastEvent.LIKE, d => {
@@ -48,10 +55,12 @@ class TikTok {
     try {
       this.setStatus("connecting", "Connexion au live…");
       await conn.connect();
+      if (this.conn !== conn) return;   // un redémarrage a eu lieu entre-temps : cette tentative est périmée
       this.setStatus("on", `Connecté au live de @${user}`);
       this.lastErrorDetail = "";
       this.hub.log("tiktok", "info", `Salon du live trouvé (room ${conn.roomId || "?"}) : chat, cadeaux et spectateurs arrivent`);
     } catch (e) {
+      if (this.conn !== conn) return;
       const subs = (e?.config?.requestErrs || e?.errors || []).map(x => `   • ${String(x?.message || x).slice(0, 300)}`).join("\n");
       // détail noté une fois (puis seulement s'il change), pour ne pas remplir le journal toutes les minutes
       const detail = `Connexion à @${user} impossible : ${e?.constructor?.name || "Erreur"} — ${String(e?.message || e).slice(0, 400)}${subs ? "\n" + subs : ""}`;
@@ -59,6 +68,7 @@ class TikTok {
       const offline = /offline|not live|isn't online|not online|UserOffline|Room ID/i.test(String(e?.message || e));
       // TikTok répond pareil pour « pas en live » et « compte inexistant » : on vérifie le profil (pseudo changé ?)
       const exists = offline ? await this.profileExists(user) : true;
+      if (this.conn !== conn) return;
       this.setStatus("off", !exists ? `Pseudo TikTok @${user} introuvable : vérifie-le dans Connexions (as-tu changé de @ ?)`
         : offline ? `@${user} n'est pas en live (nouvel essai dans 1 min)` : `Erreur : ${String(e?.message || e).slice(0, 120)}`);
       this.scheduleRetry();

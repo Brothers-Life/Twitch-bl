@@ -16,6 +16,7 @@ run = lambda *c: subprocess.run(c, cwd=ROOT, check=True, capture_output=True, te
 json.dump({"version": version}, open(os.path.join(ROOT, "version.json"), "w", encoding="utf-8"), indent=2)
 subprocess.run([sys.executable, os.path.join(ROOT, "outils", "build_app.py")], check=True)
 subprocess.run([sys.executable, os.path.join(ROOT, "outils", "build_media.py")], check=True)   # lecteur de musique (hub/media/bl-media.exe)
+subprocess.run([sys.executable, os.path.join(ROOT, "outils", "build_launcher.py")], check=True)   # l'appli (BLStudio.exe)
 
 files = [f for f in run("git", "ls-files", "--cached", "--others", "--exclude-standard").splitlines() if os.path.isfile(os.path.join(ROOT, f))]
 os.makedirs(BUILD, exist_ok=True)
@@ -24,12 +25,15 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     for f in files:
         z.write(os.path.join(ROOT, f), f)
     for base, rel in ((os.path.join(ROOT, "hub", "node_modules"), "hub/node_modules"), (os.path.join(BUILD, "transitions"), "transitions")):
+        # chemins de plus de 260 caractères (node_modules dans un dossier profond) : préfixe « chemin long » de Windows
+        base = "\\\\?\\" + os.path.abspath(base) if os.name == "nt" else base
         for d, _, fs in os.walk(base):
             for name in fs:
                 p = os.path.join(d, name)
                 z.write(p, rel + "/" + os.path.relpath(p, base).replace("\\", "/"))
     z.write(os.path.join(ROOT, "assets", "logo-defaut.png"), "logo.png")
     z.write(os.path.join(ROOT, "hub", "media", "bl-media.exe"), "hub/media/bl-media.exe")
+    z.write(os.path.join(ROOT, "BLStudio.exe"), "BLStudio.exe")
 
 # garde-fous : aucune donnée perso ni aucun jeton dans le zip
 names = zipfile.ZipFile(out).namelist()

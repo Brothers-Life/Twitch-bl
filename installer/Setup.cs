@@ -136,6 +136,7 @@ class Installer
 {
     public const string Repo = "Brothers-Life/Twitch-bl";
     public static readonly string Dest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "BLStudio");
+    static readonly string AppExe = Path.Combine(Dest, "BLStudio.exe");
     static readonly string ObsExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"obs-studio\bin\64bit\obs64.exe");
     static readonly string AppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
     static readonly string ProgramData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
@@ -162,9 +163,11 @@ class Installer
             BlStudio();
             ConfigureObs();
             Shortcuts();
-            OnStep("Ouverture d'OBS", 100);
-            Process.Start(new ProcessStartInfo(ObsExe, "--collection \"BL Studio\" --profile \"BL Studio\"") { WorkingDirectory = Path.GetDirectoryName(ObsExe) });
-            OnLog("Dans le dock BL Studio : onglet Identité (logo, nom, réseaux), puis Connexions et Diffusion.");
+            OnStep("Ouverture de BL Studio", 100);
+            // l'appli BL Studio démarre le Hub et OBS (en arrière-plan) ; anciennes versions sans appli : OBS directement
+            if (File.Exists(AppExe)) Process.Start(new ProcessStartInfo(AppExe) { WorkingDirectory = Dest });
+            else Process.Start(new ProcessStartInfo(ObsExe, "--collection \"BL Studio\" --profile \"BL Studio\"") { WorkingDirectory = Path.GetDirectoryName(ObsExe) });
+            OnLog("Dans BL Studio : onglet Identité (logo, nom, réseaux), puis Connexions et Diffusion.");
             OnLog("Les prochaines mises à jour de BL Studio s'installeront toutes seules (jamais pendant un live).");
         }
         finally
@@ -278,10 +281,12 @@ class Installer
         object shell = Activator.CreateInstance(t);
         object lnk = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { Path.Combine(desk, "BL Studio.lnk") });
         Type lt = lnk.GetType();
-        lt.InvokeMember("TargetPath", BindingFlags.SetProperty, null, lnk, new object[] { ObsExe });
-        lt.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, lnk, new object[] { Path.GetDirectoryName(ObsExe) });
-        lt.InvokeMember("Arguments", BindingFlags.SetProperty, null, lnk, new object[] { "--collection \"BL Studio\" --profile \"BL Studio\"" });
-        lt.InvokeMember("Description", BindingFlags.SetProperty, null, lnk, new object[] { "OBS avec BL Studio" });
+        // le raccourci ouvre l'appli BL Studio (qui lance OBS en arrière-plan)
+        bool app = File.Exists(AppExe);
+        lt.InvokeMember("TargetPath", BindingFlags.SetProperty, null, lnk, new object[] { app ? AppExe : ObsExe });
+        lt.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, lnk, new object[] { app ? Dest : Path.GetDirectoryName(ObsExe) });
+        lt.InvokeMember("Arguments", BindingFlags.SetProperty, null, lnk, new object[] { app ? "" : "--collection \"BL Studio\" --profile \"BL Studio\"" });
+        lt.InvokeMember("Description", BindingFlags.SetProperty, null, lnk, new object[] { app ? "BL Studio" : "OBS avec BL Studio" });
         lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, lnk, null);
         File.WriteAllText(Path.Combine(desk, "BL Studio (panneau).url"), "[InternetShortcut]\r\nURL=http://localhost:3939/\r\n", Encoding.ASCII);
         OnOk("« BL Studio » et « BL Studio (panneau) » ajoutés au bureau");

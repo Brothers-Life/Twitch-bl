@@ -40,6 +40,23 @@
   .wheel-wrap canvas { width: 100%; height: 100%; }
   .pointer { position: absolute; left: 50%; top: -1vmin; transform: translateX(-50%); width: 0; height: 0;
     border-left: 2.5vmin solid transparent; border-right: 2.5vmin solid transparent; border-top: 5vmin solid var(--c1); filter: drop-shadow(0 .5vmin .5vmin #000); }
+  .pointer { transform-origin: 50% 0; }
+  .wheel-wrap::after { content: ""; position: absolute; inset: -1.2vmin; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(closest-side, transparent calc(100% - 1.3vmin), var(--c1) calc(100% - 1.1vmin) calc(100% - .2vmin), transparent 100%);
+    filter: drop-shadow(0 0 1.4vmin color-mix(in srgb, var(--c2) 60%, transparent)); }
+  .dice { display: flex; justify-content: center; flex-wrap: wrap; gap: 4vmin; margin: 3vmin 0 2vmin; }
+  .die { width: 17vmin; height: 17vmin; border-radius: 3.2vmin; display: grid; place-items: center; color: #111;
+    background: linear-gradient(145deg, #fff, #d6d7de); font-family: var(--font-title); font-size: 8.5vmin; line-height: 1;
+    box-shadow: inset -.9vmin -.9vmin 0 rgba(0,0,0,.14), inset .5vmin .5vmin 0 rgba(255,255,255,.8), 0 1.6vmin 2.6vmin rgba(0,0,0,.55); }
+  .die.d6 { grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 2.4vmin; }
+  .die.d6 i { width: 3.2vmin; height: 3.2vmin; border-radius: 50%; background: #15151a; visibility: hidden; box-shadow: inset .3vmin .3vmin 0 rgba(255,255,255,.25); }
+  .die.d6 i.on { visibility: visible; }
+  .die.poly { border-radius: 0; color: #fff; text-shadow: .4vmin .4vmin 0 rgba(0,0,0,.45); font-size: 7vmin; padding-top: 2vmin;
+    clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%); background: linear-gradient(160deg, var(--c1), var(--c2) 55%, var(--c3)); box-shadow: none; }
+  .die.rolling { animation: bl-dice .2s linear infinite; }
+  .die.land { animation: bl-pop .45s cubic-bezier(.2,1.5,.3,1); }
+  @keyframes bl-dice { 0% { transform: rotate(-14deg) translateY(0); } 50% { transform: rotate(12deg) translateY(-2vmin); } 100% { transform: rotate(-14deg) translateY(0); } }
+  .total { text-align: center; font-family: var(--font-title); font-size: 6vmin; color: var(--c1); text-shadow: .5vmin .5vmin 0 #000; }
   #toast { position: absolute; right: 3vmin; bottom: 3vmin; display: flex; flex-direction: column; gap: 1vmin; align-items: flex-end; }
   #toast .panel { padding: 1.5vmin 2.5vmin; font-size: 2.6vmin; font-weight: 700; animation: bl-in-up .4s ease-out; }
 </style>
@@ -53,7 +70,11 @@
   const box = document.getElementById("game");
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const NAMES = { quiz: ["Quiz", "Réponds dans le chat"], course: ["Course", "Tape !go pour participer"], sondage: ["Sondage", "Vote avec le numéro"],
-    devine: ["Devine le nombre", "Tape juste le nombre"], roue: ["Roue des gages", ""] };
+    devine: ["Devine le nombre", "Tape juste le nombre"], roue: ["Roue", ""], des: ["Dés", ""] };
+  const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  const dieHtml = (v, faces, cls = "") => faces === 6
+    ? `<div class="die d6 ${cls}">${Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[v].includes(i) ? "on" : ""}"></i>`).join("")}</div>`
+    : `<div class="die poly ${cls}">${v}</div>`;
   let state = null, raf = 0, prevKey = "";
 
   function timerBar(s) {
@@ -70,10 +91,16 @@
     const same = key === prevKey;
     prevKey = key;
     queueMicrotask(() => { if (same && box.firstElementChild) box.firstElementChild.style.animation = "none"; });
-    const [name, sub] = NAMES[s.type] || [s.type, ""];
+    let [name, sub] = NAMES[s.type] || [s.type, ""];
+    if (s.type === "roue") name = esc(s.name || "Roue des gages");
+    if (s.type === "des") sub = `${s.count > 1 ? s.count : ""}d${s.faces}`;
     const head = `<div class="title"><b>${name}</b><span>${s.phase === "result" ? "Résultat" : s.phase === "race" ? "C'est parti !" : sub}</span></div>`;
     if (s.phase === "result") {
-      box.innerHTML = `<div class="panel">${head}${s.type === "roue" ? `<div class="hint" style="text-align:center">Gage :</div>` : ""}<div class="result">${esc(s.result?.text)}</div></div>`;
+      if (s.type === "des") {
+        box.innerHTML = `<div class="panel">${head}<div class="dice">${s.values.map(v => dieHtml(v, s.faces)).join("")}</div>${s.count > 1 ? `<div class="total">Total : ${s.total}</div>` : ""}</div>`;
+        return;
+      }
+      box.innerHTML = `<div class="panel">${head}<div class="result">${esc(s.result?.text)}</div></div>`;
       return;
     }
     if (s.type === "quiz") box.innerHTML = `<div class="panel">${head}<div class="q">${esc(s.question)}</div><div class="hint">+${s.reward} points pour la 1re bonne réponse</div>${timerBar(s)}</div>`;
@@ -108,6 +135,10 @@
         ${s.by ? `<div class="hint" style="text-align:center;margin-top:1vmin">Lancée par ${esc(s.by)}</div>` : ""}</div>`;
       spinWheel(s);
     }
+    if (s.type === "des") {
+      box.innerHTML = `<div class="panel">${head}<div class="dice" id="dice"></div>${s.by ? `<div class="hint" style="text-align:center">Lancé par ${esc(s.by)}</div>` : ""}</div>`;
+      rollDice(s);
+    }
   }
 
   // seule la barre de temps bouge entre deux changements d'état (pas de re-rendu complet)
@@ -116,9 +147,29 @@
     if (bar && state) bar.style.width = `${Math.max(0, state.endsAt - Date.now()) / (state.endsAt - state.startedAt) * 100}%`;
   }, 100);
 
+  // dés : chacun s'arrête à son tour, la valeur finale est celle tirée par le Hub
+  function rollDice(s) {
+    const el = document.getElementById("dice"), start = Date.now(), dur = Math.max(800, s.endsAt - start), n = s.values.length;
+    const landAt = s.values.map((_, i) => dur * 0.5 + (dur * 0.45) * (n > 1 ? i / (n - 1) : 1));
+    let last = 0;
+    const step = () => {
+      const t = Date.now() - start;
+      if (t - last > 80 || t >= dur) {
+        last = t;
+        el.innerHTML = s.values.map((v, i) => t >= landAt[i] ? dieHtml(v, s.faces, t - landAt[i] < 120 ? "land" : "")
+          : dieHtml(1 + Math.floor(Math.random() * s.faces), s.faces, "rolling")).join("");
+      }
+      if (t < dur) raf = requestAnimationFrame(step);
+    };
+    step();
+  }
+
   function spinWheel(s) {
     const c = document.getElementById("wheel"), ctx = c.getContext("2d"), n = s.segments.length, seg = Math.PI * 2 / n;
-    const colors = [T.c2, T.c3, T.bg1, T.c1];
+    // nombre impair de cases : 3 couleurs pour ne jamais coller deux cases identiques
+    const colors = n % 4 === 1 || n % 4 === 3 ? [T.c2, T.c3, T.bg1] : [T.c2, T.c3, T.bg1, T.c1];
+    const pointer = document.querySelector(".pointer");
+    let lastIdx = -1;
     // angle final : le segment gagnant s'arrête sous le pointeur (en haut)
     const target = Math.PI * 2 * 6 + (Math.PI * 1.5 - (s.index + 0.5) * seg);
     const start = Date.now(), dur = Math.max(1000, s.endsAt - start);
@@ -129,10 +180,14 @@
         ctx.beginPath(); ctx.moveTo(400, 400); ctx.arc(400, 400, 390, a + i * seg, a + (i + 1) * seg); ctx.closePath();
         ctx.fillStyle = colors[i % colors.length]; ctx.fill(); ctx.strokeStyle = "#000"; ctx.lineWidth = 4; ctx.stroke();
         ctx.save(); ctx.translate(400, 400); ctx.rotate(a + (i + 0.5) * seg);
-        ctx.fillStyle = i % colors.length === 3 ? "#000" : "#fff"; ctx.font = "bold 30px Bahnschrift, sans-serif"; ctx.textAlign = "right";
+        ctx.fillStyle = i % colors.length === 3 ? "#000" : "#fff"; ctx.font = `bold ${n > 12 ? 24 : 30}px Bahnschrift, sans-serif`; ctx.textAlign = "right";
+        ctx.shadowColor = "rgba(0,0,0,.5)"; ctx.shadowBlur = 6;
         ctx.fillText(s.segments[i].slice(0, 22), 370, 10); ctx.restore();
       }
-      ctx.beginPath(); ctx.arc(400, 400, 50, 0, 7); ctx.fillStyle = "#111"; ctx.fill();
+      ctx.beginPath(); ctx.arc(400, 400, 56, 0, 7); ctx.fillStyle = "#111"; ctx.fill(); ctx.lineWidth = 8; ctx.strokeStyle = T.c1; ctx.stroke();
+      // le pointeur « claque » à chaque case qui passe
+      const under = Math.floor((((Math.PI * 1.5 - a) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / seg);
+      if (under !== lastIdx && pointer) { if (lastIdx >= 0) pointer.animate([{ transform: "translateX(-50%) rotate(-22deg)" }, { transform: "translateX(-50%) rotate(0)" }], { duration: 140 }); lastIdx = under; }
       if (p < 1) raf = requestAnimationFrame(draw);
     };
     draw();

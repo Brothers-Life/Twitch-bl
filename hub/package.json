@@ -8,7 +8,13 @@
     "start": "node hub.js"
   },
   "dependencies": {
-    "tiktok-live-connector": "^2.5.0",
-    "ws": "^8.22.0"
+    "qrcode": "^1.5.4",
+    "systeminformation": "^6.0.0",
+    "tiktok-live-connector": "^2.6.0",
+    "ws": "^8.23.2"
+  },
+  "optionalDependencies": {
+    "sherpa-onnx-node": "1.13.8",
+    "youtubei.js": "^18.3.0"
   }
 }

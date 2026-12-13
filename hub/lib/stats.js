@@ -17,12 +17,13 @@ class Stats {
       messages: per(), viewers: per(), peak: per(),
       chatters: Object.fromEntries(PLATFORMS.map(p => [p, new Set()])),
       events: Object.fromEntries(COUNTED.map(t => [t, 0])),
-      bits: 0, diamonds: 0, likes: 0, donations: 0, superchats: 0,
+      bits: 0, diamonds: 0, likes: 0, joins: 0, donations: 0, superchats: 0,
       timeline: [],                // [{t, twitch, tiktok, youtube, viewers}] une entrée par minute
       current: per(),              // messages de la minute en cours
       topChatters: {}, topSupporters: {},
       recent: [],
     };
+    try { this.hub.history?.rebase?.(); } catch {}   // un live en cours repart des nouveaux totaux
   }
 
   record(e) {
@@ -62,6 +63,7 @@ class Stats {
   }
 
   setLikes(n) { this.session.likes = n; }
+  addJoin() { this.session.joins = (this.session.joins || 0) + 1; }   // arrivées dans le live TikTok
 
   tickMinute() {
     const s = this.session;
@@ -78,7 +80,7 @@ class Stats {
     return {
       startedAt: s.startedAt, messages: s.messages, viewers: s.viewers, peak: s.peak,
       chatters: Object.fromEntries(PLATFORMS.map(p => [p, s.chatters[p].size])),
-      events: s.events, bits: s.bits, diamonds: s.diamonds, likes: s.likes,
+      events: s.events, bits: s.bits, diamonds: s.diamonds, likes: s.likes, joins: s.joins || 0,
       donations: Math.round(s.donations * 100) / 100, superchats: Math.round(s.superchats * 100) / 100,
       timeline: s.timeline, current: s.current,
       topChatters: top(s.topChatters, 10), topSupporters: top(s.topSupporters, 10),

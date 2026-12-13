@@ -36,6 +36,19 @@ window.BL_THEMES = {
   acier:    { label: "Acier",           c1: "#e8edf2", c2: "#8fa3b8", c3: "#3f5468", bg1: "#0e1216", bg2: "#040608", sub: "#dfe6ee" },
   crepuscule:{ label: "Crépuscule",     c1: "#ffd8a8", c2: "#f76b8a", c3: "#6a4c93", bg1: "#150d1f", bg2: "#06030a", sub: "#ffe7d6" },
   vapor:    { label: "Vaporwave",       c1: "#fdfd96", c2: "#ff71ce", c3: "#01cdfe", bg1: "#1b0c2e", bg2: "#08030f", sub: "#fbe6ff" },
+  // --- saisons, ambiances et genres ---
+  esport:   { label: "Esport",          c1: "#ffffff", c2: "#ff2e43", c3: "#8f0f1f", bg1: "#12070a", bg2: "#040203", sub: "#ffe1e5" },
+  cosmos:   { label: "Cosmos",          c1: "#e6dcff", c2: "#7c5cff", c3: "#22d3ee", bg1: "#080a1f", bg2: "#02030a", sub: "#e3e6ff" },
+  citrouille:{ label: "Halloween",      c1: "#ffd9a0", c2: "#ff7a18", c3: "#7b2cbf", bg1: "#140a1c", bg2: "#050208", sub: "#ffe8cf" },
+  noel:     { label: "Noël",            c1: "#fff4d6", c2: "#d62839", c3: "#1b7a43", bg1: "#0b1a12", bg2: "#030806", sub: "#f6efe0" },
+  ete:      { label: "Été",             c1: "#fff7ae", c2: "#ffb703", c3: "#00b4d8", bg1: "#06202b", bg2: "#020a0e", sub: "#e9fbff" },
+  cosy:     { label: "Cosy",            c1: "#ffe8cc", c2: "#d9a066", c3: "#8c5a3c", bg1: "#1c130d", bg2: "#090604", sub: "#f7e9da" },
+  kawaii:   { label: "Kawaii",          c1: "#ffffff", c2: "#ff9ad5", c3: "#9ad0ff", bg1: "#1f1430", bg2: "#0a0612", sub: "#ffeefa" },
+  rosegold: { label: "Rose gold",       c1: "#ffe9e4", c2: "#e8a598", c3: "#b76e79", bg1: "#1a1012", bg2: "#070405", sub: "#fbe9e6" },
+  glacier:  { label: "Glacier",         c1: "#f2fdff", c2: "#5eead4", c3: "#3b82f6", bg1: "#061a22", bg2: "#02080b", sub: "#e0fbff" },
+  pelouse:  { label: "Stade",           c1: "#ffffff", c2: "#3ddc84", c3: "#f5c518", bg1: "#07170d", bg2: "#020804", sub: "#e6ffe9" },
+  encre:    { label: "Encre",           c1: "#ffffff", c2: "#f2f2f2", c3: "#ff3b3b", bg1: "#0c0c0f", bg2: "#000000", sub: "#dcdcdc" },
+  saphir:   { label: "Saphir",          c1: "#dbe7ff", c2: "#3b6cff", c3: "#f0b429", bg1: "#070d24", bg2: "#02040c", sub: "#e3ebff" },
 };
 
 // Polices des titres (Google Fonts chargées à la demande ; « impact » = police système)
@@ -129,6 +142,18 @@ window.BL_PACKS = {
   tactique:   { label: "Tactique",       theme: "acier",     font: "blackops",   style: "gta",     anim: "hexa",      stinger: "volets" },
   vapor:      { label: "Vapor 95",       theme: "vapor",     font: "righteous",  style: "retro",   anim: "synthwave", stinger: "pixels" },
   crepuscule: { label: "Crépuscule",     theme: "crepuscule",font: "teko",       style: "pilule",  anim: "aurore",    stinger: "eclat" },
+  esport:     { label: "Esport",         theme: "esport",    font: "teko",       style: "plein",   anim: "bandes",    stinger: "chevrons" },
+  cosmos:     { label: "Cosmos",         theme: "cosmos",    font: "orbitron",   style: "holo",    anim: "etoiles",   stinger: "iris" },
+  halloween:  { label: "Halloween",      theme: "citrouille",font: "creepster",  style: "contour", anim: "braises",   stinger: "eclat" },
+  noel:       { label: "Noël",           theme: "noel",      font: "cinzel",     style: "carte",   anim: "bokeh",     stinger: "rideau" },
+  plage:      { label: "Plage",          theme: "ete",       font: "righteous",  style: "pilule",  anim: "vagues",    stinger: "bulles" },
+  cocon:      { label: "Cocon",          theme: "cosy",      font: "montserrat", style: "verre",   anim: "bokeh",     stinger: "iris" },
+  kawaii:     { label: "Kawaii",         theme: "kawaii",    font: "bangers",    style: "pilule",  anim: "etoiles",   stinger: "bulles" },
+  glamour:    { label: "Glamour",        theme: "rosegold",  font: "cinzel",     style: "minimal", anim: "bokeh",     stinger: "losange" },
+  glacier:    { label: "Glacier",        theme: "glacier",   font: "audiowide",  style: "verre",   anim: "aurore",    stinger: "losange" },
+  stade:      { label: "Jour de match",  theme: "pelouse",   font: "teko",       style: "plein",   anim: "bandes",    stinger: "barres" },
+  manga:      { label: "Manga",          theme: "encre",     font: "bangers",    style: "contour", anim: "formes",   stinger: "chevrons" },
+  quiz:       { label: "Plateau télé",   theme: "saphir",    font: "bebas",      style: "carte",   anim: "hexa",      stinger: "rideau" },
 };
 
 // Animations d'entrée des alertes (alertes.html?anim=…)

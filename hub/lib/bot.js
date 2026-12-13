@@ -66,7 +66,8 @@ class Bot {
       // {compteur:morts} affiche un compteur, {compteur:morts+1} l'augmente d'abord (widget « compteur » mis à jour)
       .replace(/\{compteur:([a-z0-9_-]+)([+-]\d+)?\}/g, (_, id, delta) => {
         const all = this.hub.config.data.counters;
-        const c = all[id] || (all[id] = { label: id, value: 0 });
+        if (["__proto__", "constructor", "prototype"].includes(id)) return "";
+        const c = Object.hasOwn(all, id) ? all[id] : (all[id] = { label: id, value: 0 });
         if (delta) {
           c.value += parseInt(delta, 10);
           this.hub.config.save();

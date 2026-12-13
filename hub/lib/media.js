@@ -40,7 +40,8 @@ class Media {
   get cfg() { return this.hub.config.data.music; }
 
   start() {
-    if (!this.available || this.proc) return;
+    // hold : mise à jour en cours, le .exe ne doit pas être relancé pendant qu'on le remplace
+    if (!this.available || this.proc || this.hold) return;
     this.proc = spawn(EXE, [], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
     let buf = "";
     this.proc.stdout.setEncoding("utf8");
