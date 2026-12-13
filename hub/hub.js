@@ -990,8 +990,10 @@ function fixPluginFolder() {
 }
 function openStudioWindow() {
   const url = `http://localhost:${PORT}/`;
-  const edge = [process.env["ProgramFiles(x86)"], process.env.ProgramFiles].filter(Boolean)
-    .map(d => path.join(d, "Microsoft", "Edge", "Application", "msedge.exe")).find(f => fs.existsSync(f));
+  // vraie fenêtre d'appli (--app) : Edge, sinon Chrome ou Brave ; un onglet du navigateur par défaut seulement en dernier recours
+  const dirs = [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean);
+  const edge = [["Microsoft", "Edge", "Application", "msedge.exe"], ["Google", "Chrome", "Application", "chrome.exe"], ["BraveSoftware", "Brave-Browser", "Application", "brave.exe"]]
+    .flatMap(b => dirs.map(d => path.join(d, ...b))).find(f => fs.existsSync(f));
   console.log("Dock BL Studio fermé : ouverture dans une fenêtre");
   if (edge) spawn(edge, [`--app=${url}`, "--window-size=1280,820"], { detached: true, stdio: "ignore" }).unref();
   else spawn("cmd", ["/c", "start", "", url], { detached: true, stdio: "ignore", windowsHide: true }).unref();
@@ -1159,7 +1161,7 @@ server.listen(PORT, "127.0.0.1", () => {
   applyRemote();
   checkDock(25000);   // au démarrage d'OBS : le dock a 25 s pour se connecter
   fixPluginFolder();
-  hub.appInstall.run();
+  hub.appInstall.run().then(() => hub.appInstall.panel());
   migrateNotify();
   // classement des points pour le widget « leaderboard »
   setInterval(() => hub.broadcast({ kind: "leaderboard", leaderboard: hub.bot.leaderboard(10) }), 30000);

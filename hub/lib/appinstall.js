@@ -36,6 +36,28 @@ if ($prog -and (Test-Path -LiteralPath $prog)) {
 Write-Output ('BL:' + ($done -join ','))
 `;
 
+const PANEL = `
+$ErrorActionPreference = 'Stop'
+$desk = if ($env:BL_DESKTOP) { $env:BL_DESKTOP } else { [Environment]::GetFolderPath('Desktop') }
+$r = 'absent'
+if ($desk -and (Test-Path -LiteralPath $desk)) {
+  $u = Join-Path $desk 'BL Studio (panneau).url'
+  if (Test-Path -LiteralPath $u) {
+    if ((Get-Content -LiteralPath $u -Raw) -match 'URL=http://(localhost|127\\.0\\.0\\.1):3939/?\\s') {
+      $main = Join-Path $desk 'BL Studio.lnk'
+      if (-not (Test-Path -LiteralPath $main)) {
+        $l = (New-Object -ComObject WScript.Shell).CreateShortcut($main)
+        $l.TargetPath = $env:BL_EXE; $l.Arguments = ''; $l.WorkingDirectory = $env:BL_ROOT; $l.IconLocation = "$($env:BL_EXE),0"; $l.Description = 'BL Studio'
+        $l.Save()
+      }
+      Remove-Item -LiteralPath $u -Force
+      $r = 'remplace'
+    } else { $r = 'garde' }
+  }
+}
+Write-Output ('BL:' + $r)
+`;
+
 class AppInstall {
   constructor(hub, root, store, appMode) {
     this.hub = hub;
@@ -82,6 +104,21 @@ class AppInstall {
           resolve(this.state());
         });
     });
+  }
+
+  // l'ancien raccourci « BL Studio (panneau) » ouvrait BL Studio dans un onglet du navigateur : il devient un raccourci vers l'appli.
+  // Une seule fois, et seulement si c'est bien le nôtre (il pointe sur l'adresse du Hub).
+  panel() {
+    const d = this.store.data;
+    if (process.platform !== "win32" || d.panel || !this.available) return;
+    execFile("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PANEL],
+      { windowsHide: true, timeout: 60000, env: { ...process.env, BL_EXE: this.exe, BL_ROOT: this.root } }, (err, out) => {
+        const m = /BL:([\w-]*)/.exec(String(out || ""));
+        if (err || !m) return;
+        d.panel = m[1] || "rien";
+        if (m[1] === "remplace") console.log("Raccourci « BL Studio (panneau) » : il ouvre maintenant la fenêtre de l'appli");
+        try { this.store.flush(); } catch {}
+      });
   }
 
   seen() { this.store.data.seen = true; this.store.save(); return this.state(); }

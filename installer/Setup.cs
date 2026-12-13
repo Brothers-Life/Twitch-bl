@@ -288,8 +288,11 @@ class Installer
         lt.InvokeMember("Arguments", BindingFlags.SetProperty, null, lnk, new object[] { app ? "" : "--collection \"BL Studio\" --profile \"BL Studio\"" });
         lt.InvokeMember("Description", BindingFlags.SetProperty, null, lnk, new object[] { app ? "BL Studio" : "OBS avec BL Studio" });
         lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, lnk, null);
-        File.WriteAllText(Path.Combine(desk, "BL Studio (panneau).url"), "[InternetShortcut]\r\nURL=http://localhost:3939/\r\n", Encoding.ASCII);
-        OnOk("« BL Studio » et « BL Studio (panneau) » ajoutés au bureau");
+        // l'ancien raccourci « BL Studio (panneau) » ouvrait un onglet de navigateur : retiré, « BL Studio » ouvre la vraie fenêtre
+        string old = Path.Combine(desk, "BL Studio (panneau).url");
+        if (app) { try { if (File.Exists(old)) File.Delete(old); } catch { } }
+        else File.WriteAllText(old, "[InternetShortcut]\r\nURL=http://localhost:3939/\r\n", Encoding.ASCII);
+        OnOk("« BL Studio » ajouté au bureau");
     }
 
     // ---------- mode vérification ----------

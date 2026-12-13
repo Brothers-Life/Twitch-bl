@@ -161,8 +161,11 @@ if (Test-Path $AppExe) {
   $lnk.Description = "OBS avec BL Studio"
 }
 $lnk.Save()
-Set-Content -Path (Join-Path $desk "BL Studio (panneau).url") -Value "[InternetShortcut]`r`nURL=http://localhost:3939/" -Encoding ASCII
-Ok "« BL Studio » et « BL Studio (panneau) » ajoutés au bureau"
+# l'ancien raccourci « BL Studio (panneau) » ouvrait un onglet de navigateur : retiré, « BL Studio » ouvre la vraie fenêtre
+$old = Join-Path $desk "BL Studio (panneau).url"
+if ((Test-Path $AppExe) -and (Test-Path -LiteralPath $old)) { Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue }
+if (-not (Test-Path $AppExe)) { Set-Content -Path $old -Value "[InternetShortcut]`r`nURL=http://localhost:3939/" -Encoding ASCII }
+Ok "« BL Studio » ajouté au bureau"
 
 Remove-Item $Tmp -Recurse -Force -ErrorAction SilentlyContinue
 

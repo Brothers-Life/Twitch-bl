@@ -251,18 +251,45 @@ static class Program
         obsStartedHere = true;
     }
 
-    // fenêtre de l'appli : Edge en mode application (sans barre d'adresse ni onglets), sinon le navigateur par défaut
+    // navigateur capable d'ouvrir une vraie fenêtre d'appli (--app) : Edge, sinon Chrome ou Brave, là où Windows les a installés
+    static string FindBrowser()
+    {
+        string[][] known = {
+            new[] { "msedge.exe", @"Microsoft\Edge\Application\msedge.exe" },
+            new[] { "chrome.exe", @"Google\Chrome\Application\chrome.exe" },
+            new[] { "brave.exe", @"BraveSoftware\Brave-Browser\Application\brave.exe" },
+        };
+        foreach (string[] b in known)
+        {
+            foreach (string hive in new[] { "HKEY_LOCAL_MACHINE", "HKEY_CURRENT_USER" })
+            {
+                try
+                {
+                    string p = Registry.GetValue(hive + @"\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + b[0], "", null) as string;
+                    if (!string.IsNullOrEmpty(p)) { p = p.Trim('"'); if (File.Exists(p)) return p; }
+                }
+                catch { }
+            }
+            foreach (string v in new[] { "ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA" })
+            {
+                string dir = Environment.GetEnvironmentVariable(v);
+                if (string.IsNullOrEmpty(dir)) continue;
+                string p = Path.Combine(dir, b[1]);
+                if (File.Exists(p)) return p;
+            }
+        }
+        return null;
+    }
+
+    // fenêtre de l'appli : navigateur en mode application (sans barre d'adresse ni onglets), sinon le navigateur par défaut
     static void OpenWindow(string page)
     {
         try
         {
-            foreach (string v in new[] { "ProgramFiles(x86)", "ProgramFiles" })
+            string browser = FindBrowser();
+            if (browser != null)
             {
-                string dir = Environment.GetEnvironmentVariable(v);
-                if (string.IsNullOrEmpty(dir)) continue;
-                string edge = Path.Combine(dir, "Microsoft", "Edge", "Application", "msedge.exe");
-                if (!File.Exists(edge)) continue;
-                Process.Start(new ProcessStartInfo(edge, "--app=" + Url + page + " --window-size=1280,820") { UseShellExecute = false });
+                Process.Start(new ProcessStartInfo(browser, "--app=" + Url + page + " --window-size=1280,820") { UseShellExecute = false });
                 return;
             }
             Process.Start(Url + page);
