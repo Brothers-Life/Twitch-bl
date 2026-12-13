@@ -457,7 +457,9 @@
         <p id="ttState" style="margin:8px 0"></p>
         <details><summary>Où trouver la clé ?</summary>
           <p style="margin:10px 0 4px"><b>Restream, à faire une seule fois</b> <button class="btn small" id="ttRelayOpen">Ouvrir Restream</button></p>
-          <p class="hint" style="margin-top:0">Channels, Add Channel, TikTok LIVE : connecte-toi à TikTok. Puis copie ta clé Restream (Settings, Streaming setup). Elle ne change jamais.</p>
+          <p class="hint" style="margin-top:0">Channels, Add Channel, TikTok LIVE : connecte-toi à TikTok (aucune clé TikTok demandée, c'est ton compte qui autorise Restream). Puis copie ta clé Restream (Settings, Streaming setup). Elle ne change jamais.</p>
+          <p style="margin:10px 0 4px"><b>Autre service relais</b> (Castr, StreamYard, etc.)</p>
+          <p class="hint" style="margin-top:0">Relie TikTok chez eux, puis colle ici leur URL de serveur (rtmp://…), puis leur clé. Réglé une fois pour toutes.</p>
           <p style="margin:10px 0 4px"><b>TikTok directement, à chaque live</b> <button class="btn small" id="ttOpen">Ouvrir TikTok LIVE</button></p>
           <p class="hint" style="margin:0">Clique « Go LIVE », copie l'URL du serveur et colle-la ici, puis pareil pour la clé. L'URL est retenue : les fois suivantes, seule la clé est à coller.</p>
         </details>
@@ -1259,7 +1261,7 @@ async function readDests() {
   try {
     const v = await vendor("aitum-vertical-canvas", "status");
     const mode = ttMode();
-    if (v.success && mode !== "off") list.push({ id: "vertical", label: mode === "relay" ? "TikTok (via Restream)" : "TikTok", canvas: "9:16", live: !!v.streaming,
+    if (v.success && mode !== "off") list.push({ id: "vertical", label: mode === "relay" ? `TikTok (via ${relayName()})` : "TikTok", canvas: "9:16", live: !!v.streaming,
       info: v.streaming ? "En direct" : mode === "key" && !ttFresh ? "Pas de clé pour ce live" : "Hors ligne" });
   } catch {}
   try {
@@ -1354,7 +1356,7 @@ async function startAll() {
 async function stopAll() { for (const d of dests) if (d.live !== false) { try { await stopDest(d); } catch {} } ttFresh = false; paintTikTok(); }
 
 $("goLive").onclick = async () => {
-  const tt = { relay: "TikTok : part par Restream.",
+  const tt = { relay: `TikTok : part par ${relayName()}.`,
     key: ttFresh ? "TikTok : clé prête." : "TikTok : pas de clé pour ce live, il ne partira pas (onglet Diffusion pour la coller).", off: "" }[ttMode()] || "";
   if (!confirm((ap.on ? `Lancer le live partout ?\n\nPilote automatique : « ${ap.start} » avec ${ap.min} min de compte à rebours, puis « ${ap.after} ».`
                       : "Lancer le live sur toutes les plateformes configurées ?") + (tt ? "\n\n" + tt : ""))) return;
@@ -1405,10 +1407,13 @@ setInterval(async () => {
 // ---------- TikTok : un champ, on colle la clé, BL Studio reconnaît d'où elle vient ----------
 const RESTREAM_RTMP = "rtmp://live.restream.io/live";
 const isUrl = t => /^rtmps?:\/\//i.test(t), isRestream = t => /restream\.io/i.test(t);
+// service relais (Restream, Castr, StreamYard…) : tout serveur qui n'est pas celui de TikTok ; sa clé ne change pas d'un live à l'autre
+const isRelay = t => isUrl(t) && !/tiktok|bytedance|byteoversea/i.test(t);
+const relayName = () => { const s = store("bl_tt_server") || ""; if (!isUrl(s) || isRestream(s)) return "Restream"; try { return new URL(s.replace(/^rtmps?/i, "http")).hostname.replace(/^(live|rtmp|push|ingest|stream)\d*\./i, ""); } catch { return "un service relais"; } };
 function paintTikTok() {
   const mode = ttMode(), done = store("bl_tt_relay");
   $("ttState").textContent = {
-    relay: `TikTok part par Restream${done ? ", réglé le " + new Date(done).toLocaleDateString("fr-FR") : ""}. Rien à refaire avant tes lives.`,
+    relay: `TikTok part par ${relayName()}${done ? ", réglé le " + new Date(done).toLocaleDateString("fr-FR") : ""}. Rien à refaire avant tes lives.`,
     key: ttFresh ? "Clé TikTok prête : TikTok partira avec « Lancer le live »." : "TikTok donne une nouvelle clé à chaque live : colle celle du prochain.",
     off: "TikTok est retiré du live. Colle une clé pour le remettre.",
   }[mode] || "Pas encore réglé.";
@@ -1434,7 +1439,7 @@ async function ttTake(t) {
     if (isUrl(t)) {
       await ttSend(t, "");
       store("bl_tt_server", t);
-      toast(isRestream(t) ? "Serveur Restream enregistré : colle maintenant ta clé Restream" : "URL TikTok enregistrée : colle maintenant la clé");
+      toast(isRestream(t) ? "Serveur Restream enregistré : colle maintenant ta clé Restream" : isRelay(t) ? "Serveur du service relais enregistré : colle maintenant sa clé" : "URL TikTok enregistrée : colle maintenant la clé");
     } else if (/^re_/i.test(t)) {
       await ttSend(RESTREAM_RTMP, t);
       store("bl_tt_server", RESTREAM_RTMP); store("bl_tt_mode", "relay"); store("bl_tt_relay", Date.now());
@@ -1443,7 +1448,7 @@ async function ttTake(t) {
       const server = store("bl_tt_server") || "";
       if (!isUrl(server)) return toast("Colle d'abord l'URL du serveur (rtmp://…), puis la clé");
       await ttSend(server, t);
-      if (isRestream(server)) { store("bl_tt_mode", "relay"); store("bl_tt_relay", Date.now()); toast("Restream enregistré : TikTok partira avec « Lancer le live »"); }
+      if (isRelay(server)) { store("bl_tt_mode", "relay"); store("bl_tt_relay", Date.now()); toast(`${relayName()} enregistré : TikTok partira avec « Lancer le live »`); }
       else { store("bl_tt_mode", "key"); ttFresh = true; toast("Clé TikTok prête pour ce live"); }
     }
     $("ttAny").value = "";
