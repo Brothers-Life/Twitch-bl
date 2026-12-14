@@ -51,6 +51,7 @@ Dans la fenêtre **BL Studio** :
 - **Moments forts** (Enregistrement) : replay, clip et marqueur gardés quand le chat s'emballe ou sur un gros événement.
 - **Bilan détaillé** (Analyse) : courbe, meilleur moment du chat, plus bavards, moments marqués avec leurs horodatages.
 - **Mes DA** : la DA du moment gardée sous un nom et réutilisable dans les formules.
+- **TikTok en direct depuis OBS** (Diffusion) : compte TikTok relié une fois par l'accès LIVE de Streamlabs ; « Lancer le live » crée le live TikTok (titre, catégorie), récupère serveur et clé et les range dans OBS. Voie non officielle, soumise à l'accord de TikTok pour ton compte.
 - **Sauvegarde complète** (Profils) : réglages de l'appli et du Hub, points et historique, sans jeton ni clé.
 - **Roues et dés** (Mini-jeux) : plusieurs roues enregistrées, mode élimination (la case tirée disparaît), lancer de 1 à 6 dés (d4 à d100), chacun avec sa touche Stream Deck. Touches Stream Deck aussi pour garder un moment fort et appliquer une formule.
 - **Widgets** : l'objectif peut se compter tout seul pendant le live (follows, abonnements, bits, dons, diamants, raids, likes) et le compte à rebours peut viser le prochain live du planning (`to=next`).

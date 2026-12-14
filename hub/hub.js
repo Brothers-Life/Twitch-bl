@@ -20,6 +20,7 @@ const Community = require("./lib/community");
 const LocalVoice = require("./lib/localvoice");
 const YtApi = require("./lib/ytapi");
 const AppInstall = require("./lib/appinstall");
+const TtLive = require("./lib/ttlive");
 
 // ---------- Journal : tout ce que le Hub affiche (et les erreurs) part dans BL Studio et dans hub/data/journal.txt ----------
 const LOGS = [];
@@ -88,6 +89,8 @@ const DEFAULT_CONFIG = {
   // annonce du live sur Discord : adresse du webhook du salon (secrète) et modèle du message
   // auto : l'annonce part toute seule quand un live démarre (sauf si « Lancer le live » vient de l'envoyer)
   discord: { webhook: "", message: "🔴 {nom} est en live ! {titre}\n{lien}", auto: false },
+  // TikTok en direct depuis OBS par l'accès LIVE de Streamlabs : jeton (secret), réglages du prochain live, live en cours
+  tiktokLive: { token: "", on: false, title: "", category: "", categoryId: "", mature: false, liveId: "" },
   streamelements: { jwt: "" },
   alerts: {
     enabled: true, duration: 6, sound: true, volume: 0.6, tts: false,
@@ -239,6 +242,7 @@ class Hub {
     c.overlayKey = "";
     c.google = { clientId: c.google?.clientId || "", hasSecret: !!c.google?.clientSecret, linked: !!c.google?.refresh };
     c.discord = { message: c.discord?.message || "", hasWebhook: !!c.discord?.webhook, auto: !!c.discord?.auto };
+    c.tiktokLive = { ...(c.tiktokLive || {}), token: "", liveId: "" };
     if (c.notify) c.notify = { ...c.notify, urls: "" };   // ancien réglage d'annonce (webhooks) : jamais renvoyé à la page
     c.remote = { enabled: !!c.remote?.enabled };
     c.twitch.redirect = REDIRECT;
@@ -269,6 +273,7 @@ class Hub {
 const hub = new Hub();
 // passage à l'appli (raccourcis, annonce dans le dock) et réglages de la page partagés entre le dock OBS et l'appli
 hub.appInstall = new AppInstall(hub, ROOT, load("install.json", {}), APP);
+hub.ttlive = new TtLive(hub);
 const localStore = load("studio-local.json", { rev: 0, at: 0, ctx: "", keys: {} });
 hub.games.wheels();   // roues enregistrées (la première reprend l'ancienne roue des gages)
 hub.nextLive = null;  // prochain live du planning, donné par la page : le widget « compte à rebours » peut le viser
@@ -397,7 +402,7 @@ async function discordSend(text, mentions) {
 
 // ---------- Sauvegarde complète : réglages du Hub, points et historique, sans aucun jeton ni clé ----------
 const BACKUP_SKIP = new Set(["overlayKey", "actionsKey", "remote"]);
-const BACKUP_SECRETS = { twitch: ["token"], streamelements: ["jwt"], google: ["clientSecret", "refresh"], discord: ["webhook"], updates: ["repo"], notify: ["urls"] };
+const BACKUP_SECRETS = { twitch: ["token"], streamelements: ["jwt"], google: ["clientSecret", "refresh"], discord: ["webhook"], tiktokLive: ["token", "liveId"], updates: ["repo"], notify: ["urls"] };
 function backupData() {
   const config = JSON.parse(JSON.stringify(hub.config.data));
   for (const k of BACKUP_SKIP) delete config[k];
@@ -558,10 +563,12 @@ async function handle(req, res) {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       return res.end(`<!doctype html><meta charset="utf-8"><title>BL Studio</title><body style="font:16px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:100vh;margin:0"><p style="max-width:520px;text-align:center">${msg}</p>`);
     }
-    if (["/api/youtube/api", "/api/twitch/schedule", "/api/backup", "/api/studio/local", "/api/app"].includes(p)) {
+    if (["/api/youtube/api", "/api/twitch/schedule", "/api/backup", "/api/studio/local", "/api/app", "/api/ttlive", "/api/ttlive/search"].includes(p)) {
       if (req.headers["x-bl"] !== "1" || foreign) return json(res, { error: "refusé" }, 403);
       if (p === "/api/studio/local") return json(res, url.searchParams.get("rev") ? { rev: localStore.data.rev, at: localStore.data.at, ctx: localStore.data.ctx } : localStore.data);
       if (p === "/api/app") return json(res, hub.appInstall.state());
+      if (p === "/api/ttlive") return json(res, await hub.ttlive.info(url.searchParams.get("fresh") === "1"));
+      if (p === "/api/ttlive/search") return json(res, await hub.ttlive.search(url.searchParams.get("q") || ""));
       if (p === "/api/youtube/api") { const st = hub.ytapi.status(); if (st.linked && !st.channel) await hub.ytapi.who(); return json(res, { ...hub.ytapi.status(), live: url.searchParams.get("live") ? await hub.ytapi.info() : undefined }); }
       if (p === "/api/twitch/schedule") return json(res, await hub.twitch.schedule());
       return json(res, backupData());
@@ -747,11 +754,16 @@ async function handle(req, res) {
     }
     if (p === "/api/stats/reset") { hub.stats.reset(); return json(res, { ok: true }); }
     // ----- YouTube en écriture, Discord, planning Twitch, moments du live, sauvegarde : réservés aux pages du Hub -----
-    if (["/api/youtube/update", "/api/youtube/thumbnail", "/api/youtube/logout", "/api/discord/send", "/api/twitch/schedule", "/api/twitch/schedule/remove", "/api/live/mark", "/api/backup/restore", "/api/studio/local", "/api/studio/local/keep", "/api/app/open", "/api/app/seen", "/api/next-live"].includes(p)) {
+    if (["/api/youtube/update", "/api/youtube/thumbnail", "/api/youtube/logout", "/api/discord/send", "/api/twitch/schedule", "/api/twitch/schedule/remove", "/api/live/mark", "/api/backup/restore", "/api/studio/local", "/api/studio/local/keep", "/api/app/open", "/api/app/seen", "/api/next-live", "/api/ttlive/login", "/api/ttlive/logout", "/api/ttlive/config", "/api/ttlive/start", "/api/ttlive/end"].includes(p)) {
       if (foreign) return json(res, { error: "refusé" }, 403);
       if (p === "/api/studio/local") return json(res, localPush(body || {}));
       if (p === "/api/studio/local/keep") { const keys = localClean(body && body.keys); if (!Object.keys(keys).length) return json(res, { ok: true, file: "" }); try { return json(res, { ok: true, file: localFile("de-cette-fenetre", keys) }); } catch (e) { return json(res, { error: "copie" }); } }
       if (p === "/api/next-live") { const at = +body.at || 0; hub.nextLive = at > Date.now() ? { at, title: String(body.title || "").slice(0, 140) } : null; hub.broadcast({ kind: "schedule", next: hub.nextLive }); return json(res, { ok: true }); }
+      if (p === "/api/ttlive/login") return json(res, await hub.ttlive.login());
+      if (p === "/api/ttlive/logout") return json(res, hub.ttlive.logout());
+      if (p === "/api/ttlive/config") return json(res, await hub.ttlive.config(body || {}));
+      if (p === "/api/ttlive/start") return json(res, await hub.ttlive.start());
+      if (p === "/api/ttlive/end") return json(res, await hub.ttlive.end());
       if (p === "/api/app/open") return json(res, hub.appInstall.open());
       if (p === "/api/app/seen") return json(res, hub.appInstall.seen());
       if (p === "/api/youtube/update") return json(res, await hub.ytapi.update(body || {}));
