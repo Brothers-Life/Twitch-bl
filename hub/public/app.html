@@ -1340,7 +1340,7 @@
         <div class="row"><label>Jeu relancé : scène</label><select id="apGameScene"></select></div>
         <p class="hint" id="apInfo" style="margin-bottom:0">Les messages partent dans le chat Twitch (connexion Twitch requise).</p>
       </div>
-      <h3>TikTok en direct depuis OBS</h3>
+      <h3>TikTok en direct (compte relié)</h3>
       <div class="card">
         <p class="hint" style="margin-top:0">Relie ton compte TikTok une fois : à chaque « Lancer le live », BL Studio crée le live TikTok avec ton titre et ta catégorie, récupère le serveur et la clé et les range dans OBS. Plus rien à copier.</p>
         <p id="tlState" style="margin:8px 0">Lecture…</p>
@@ -1351,6 +1351,15 @@
           <label class="row"><input type="checkbox" id="tlMature"> Contenu réservé aux adultes</label>
           <label class="row"><input type="checkbox" id="tlOn"> Lancer TikTok par cette connexion avec « Lancer le live »</label>
           <div class="row" style="margin-bottom:0"><span></span><button class="btn primary" id="tlSave">Enregistrer</button></div>
+          <details id="tlOther" style="margin-top:12px">
+            <summary>Diffuser avec un autre logiciel (Streamlabs Desktop, Meld, XSplit, PRISM, vMix…)</summary>
+            <p class="hint">BL Studio crée le live TikTok avec le titre et la catégorie ci-dessus, puis te donne le serveur et la clé. Colle-les dans ton logiciel (paramètres de diffusion, service « Personnalisé » ou « Custom RTMP ») et lance la diffusion. Chaque live a sa propre clé : refais « Créer le live » à chaque fois. Enregistre d'abord tes réglages.</p>
+            <div class="row"><span></span><button class="btn primary" id="tlMake">Créer le live TikTok</button><button class="btn small" id="tlEnd" hidden>Terminer le live TikTok</button></div>
+            <div id="tlKeys" hidden>
+              <div class="row"><label for="tlSrv">Serveur</label><input type="text" id="tlSrv" readonly><button class="btn small" id="tlSrvCopy">Copier</button></div>
+              <div class="row"><label for="tlK">Clé</label><input type="password" id="tlK" readonly autocomplete="off"><button class="btn small" id="tlKShow">Afficher</button><button class="btn small" id="tlKCopy">Copier</button></div>
+            </div>
+          </details>
         </div>
         <p class="hint" style="margin-bottom:0">La connexion se fait sur la page de Streamlabs, avec ton compte TikTok. Ce n'est pas une voie officielle de TikTok pour un outil tiers : TikTok doit avoir accordé à ton compte l'accès LIVE de Streamlabs (bouton « Demander l'accès »), et elle peut cesser de marcher si Streamlabs change son service.</p>
       </div>
@@ -3482,6 +3491,7 @@ function tlPaint(st, fill) {
   $("tlLogin").textContent = st.linked ? "Relier un autre compte" : "Relier mon compte TikTok";
   $("tlLogin").classList.toggle("primary", !st.linked);
   $("tlOut").hidden = !st.linked; $("tlForm").hidden = !st.linked;
+  $("tlEnd").hidden = !st.live; if (!st.live) tlShowKeys("", "");
   if (fill) { $("tlTitle").value = st.title || ""; $("tlCat").value = st.category || ""; $("tlMature").checked = !!st.mature; $("tlOn").checked = !!st.on; }
   paintTikTok(); renderDests().catch(() => {});
 }
@@ -3512,6 +3522,36 @@ $("tlSave").onclick = async () => {
   const st = await tlApi("/api/ttlive/config", { title, category, categoryId: tlCats[category] !== undefined ? tlCats[category] : (tl.categoryId || ""), mature: $("tlMature").checked, on: $("tlOn").checked });
   tlPaint(st, true); toast(st.linked ? "Réglages TikTok enregistrés" : "Le Hub ne répond pas");
 };
+async function tlCopy(id, what) {
+  const v = $(id).value;
+  if (!v) return;
+  try { await navigator.clipboard.writeText(v); } catch { $(id).select(); document.execCommand("copy"); }
+  toast(what + " copié");
+}
+function tlShowKeys(srv, key) {
+  $("tlSrv").value = srv || ""; $("tlK").value = key || ""; $("tlK").type = "password"; $("tlKShow").textContent = "Afficher";
+  $("tlKeys").hidden = !key;
+}
+$("tlMake").onclick = async () => {
+  if (tl.live && !confirm("Un live TikTok est déjà ouvert. Le terminer et en créer un nouveau ?")) return;
+  $("tlMake").disabled = true;
+  const r = await tlApi("/api/ttlive/start", {});
+  $("tlMake").disabled = false;
+  if (!r.ok) return toast("TikTok : " + (TL_WHY[r.error] || "échec") + (r.detail ? " (" + r.detail + ")" : ""));
+  tlShowKeys(r.rtmp, r.key); $("tlEnd").hidden = false;
+  toast("Live TikTok créé : colle serveur et clé dans ton logiciel");
+  tlRead(false);
+};
+$("tlEnd").onclick = async () => {
+  if (!confirm("Terminer le live TikTok ? Arrête aussi la diffusion dans ton logiciel.")) return;
+  const r = await tlApi("/api/ttlive/end", {});
+  tlShowKeys("", ""); $("tlEnd").hidden = true;
+  toast(r.ok ? "Live TikTok terminé" : "TikTok : " + (TL_WHY[r.error] || "échec"));
+  tlRead(false);
+};
+$("tlKShow").onclick = () => { const h = $("tlK").type === "password"; $("tlK").type = h ? "text" : "password"; $("tlKShow").textContent = h ? "Masquer" : "Afficher"; };
+$("tlSrvCopy").onclick = () => tlCopy("tlSrv", "Serveur");
+$("tlKCopy").onclick = () => tlCopy("tlK", "Clé");
 tlRead(true, true);
 // carte « Clé TikTok » : URL du serveur et clé envoyées telles quelles à OBS ; TikTok part ensuite avec « Lancer le live »
 $("ttServer").value = store("bl_tt_server") || (/^rtmps?:/i.test(localStorage.getItem("bl_tt_server") || "") ? localStorage.getItem("bl_tt_server") : "");
