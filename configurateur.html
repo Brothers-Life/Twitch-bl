@@ -202,8 +202,9 @@
 
 <div id="login" class="card" style="margin:10px">
   <h3>Connexion à OBS</h3>
-  <p class="hint">OBS &gt; Outils &gt; <b>Paramètres du serveur WebSocket</b> &gt; coche « Activer le serveur WebSocket », puis « Afficher les infos de connexion » et colle le mot de passe ici.</p>
-  <div class="row"><label>Mot de passe</label><input type="password" id="pwd"></div>
+  <div class="row"><label for="soft">Logiciel de stream</label><select id="soft"><option value="obs">OBS Studio</option><option value="slobs">Streamlabs Desktop</option></select></div>
+  <p class="hint" id="softHint">OBS &gt; Outils &gt; <b>Paramètres du serveur WebSocket</b> &gt; coche « Activer le serveur WebSocket », puis « Afficher les infos de connexion » et colle le mot de passe ici.</p>
+  <div class="row"><label for="pwd" id="pwdLbl">Mot de passe</label><input type="password" id="pwd" autocomplete="off"></div>
   <div class="row"><label>Port</label><input type="number" id="port" value="4455"></div>
   <div class="row"><span></span><button class="btn primary" id="connect">Se connecter</button></div>
 </div>
@@ -565,13 +566,178 @@ const b64sha = s => btoa(String.fromCharCode(...sha256(new TextEncoder().encode(
 // ---------- Client obs-websocket v5 ----------
 let ws, reqId = 0;
 const pending = new Map();
-const call = (requestType, requestData = {}) => new Promise((resolve, reject) => {
+const obsCall = (requestType, requestData = {}) => new Promise((resolve, reject) => {
   const requestId = String(++reqId);
   pending.set(requestId, { resolve, reject });
   ws.send(JSON.stringify({ op: 6, d: { requestType, requestId, requestData } }));
 });
+// logiciel piloté : OBS Studio (obs-websocket) ou Streamlabs Desktop (son API de contrôle à distance, traduite plus bas)
+let soft = (() => { try { return localStorage.getItem("bl_soft") === "slobs" ? "slobs" : "obs"; } catch { return "obs"; } })();
+const call = (requestType, requestData = {}) => soft === "slobs" ? slCall(requestType, requestData) : obsCall(requestType, requestData);
+
+// ---------- Streamlabs Desktop : API « contrôle à distance » (JSON-RPC sur WebSocket, port 59650, jeton) ----------
+// BL Studio parle obs-websocket partout ; ici on traduit les demandes que Streamlabs sait faire.
+// Le reste (canevas vertical, filtres, transitions, clé de stream, captures) répond « pas disponible avec Streamlabs ».
+let slId = 0, slFail = "";
+const slPend = new Map(), slProm = new Map(), slItems = new Map();
+let slScenes = [], slSources = [];
+const SL_NO = t => new Error(`Pas disponible avec Streamlabs Desktop (${t}) : utilise OBS pour cette fonction`);
+function slRpc(resource, method, args = []) {
+  return new Promise((resolve, reject) => {
+    if (!ws || ws.readyState !== 1) return reject(new Error("Streamlabs n'est pas connecté"));
+    const id = ++slId;
+    slPend.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ jsonrpc: "2.0", id, method, params: { resource, args } }));
+  });
+}
+async function slSceneList() { slScenes = (await slRpc("ScenesService", "getScenes")) || []; return slScenes; }
+async function slScene(name) {
+  const s = slScenes.find(x => x.name === name) || (await slSceneList()).find(x => x.name === name);
+  if (!s) throw new Error(`Scène « ${name} » introuvable dans Streamlabs`);
+  return s;
+}
+async function slSourceList() { slSources = ((await slRpc("SourcesService", "getSources")) || []).filter(x => x.type !== "scene"); return slSources; }
+async function slSource(name) {
+  const s = slSources.find(x => x.name === name) || (await slSourceList()).find(x => x.name === name);
+  if (!s) throw new Error(`Source « ${name} » introuvable dans Streamlabs`);
+  return s;
+}
+async function slItemList(sceneName) {
+  const s = await slScene(sceneName), items = (await slRpc(s.resourceId, "getItems")) || [];
+  for (const it of items) slItems.set(String(it.sceneItemId), it.resourceId);
+  return items;
+}
+async function slItem(sceneName, id) {
+  const items = await slItemList(sceneName), it = items.find(x => String(x.sceneItemId) === String(id));
+  if (!it) throw new Error("Élément introuvable dans la scène « " + sceneName + " »");
+  return it;
+}
+async function slAudio(name) { const s = await slSource(name); const a = await slRpc("AudioService", "getSource", [s.sourceId]); if (!a) throw new Error(`« ${name} » n'a pas de son`); return a; }
+const slLive = st => ["starting", "live", "reconnecting", "ending"].includes(st);
+const slSince = t => { const n = Date.parse(t || ""); return n ? Math.max(0, Date.now() - n) : 0; };
+async function slCall(type, d = {}) {
+  if (d.canvasUuid) throw SL_NO("canevas vertical");
+  const model = () => slRpc("StreamingService", "getModel");
+  switch (type) {
+    case "GetVideoSettings": return { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNumerator: 60, fpsDenominator: 1 };
+    case "GetSceneList": {
+      const list = await slSceneList(), id = await slRpc("ScenesService", "activeSceneId");
+      const cur = (list.find(s => s.id === id) || {}).name || "";
+      // OBS donne ses scènes du bas vers le haut ; la page les retourne : on garde ainsi l'ordre de Streamlabs
+      return { currentProgramSceneName: cur, currentPreviewSceneName: null, scenes: list.map((s, i) => ({ sceneName: s.name, sceneIndex: list.length - 1 - i })).reverse() };
+    }
+    case "GetCurrentProgramScene": { const r = await slCall("GetSceneList"); return { currentProgramSceneName: r.currentProgramSceneName, sceneName: r.currentProgramSceneName }; }
+    case "SetCurrentProgramScene": { const s = await slScene(d.sceneName); await slRpc("ScenesService", "makeSceneActive", [s.id]); return {}; }
+    case "CreateScene": { await slRpc("ScenesService", "createScene", [d.sceneName]); await slSceneList(); return {}; }
+    case "RemoveScene": { const s = await slScene(d.sceneName); await slRpc("ScenesService", "removeScene", [s.id]); await slSceneList(); return {}; }
+    case "GetInputList": {
+      const list = await slSourceList();
+      return { inputs: list.filter(s => !d.inputKind || s.type === d.inputKind).map(s => ({ inputName: s.name, inputKind: s.type, unversionedInputKind: s.type })) };
+    }
+    case "GetSceneItemList": case "GetGroupSceneItemList": {
+      const items = await slItemList(d.sceneName);
+      return { sceneItems: items.filter(it => it.sceneNodeType !== "folder").map((it, i) => ({ sceneItemId: it.sceneItemId, sourceName: it.name, sceneItemEnabled: it.visible !== false, inputKind: it.type, sourceType: "OBS_SOURCE_TYPE_INPUT", isGroup: false, sceneItemIndex: items.length - 1 - i })) };
+    }
+    case "GetSceneItemId": {
+      const it = (await slItemList(d.sceneName)).find(x => x.name === d.sourceName);
+      if (!it) throw new Error(`« ${d.sourceName} » n'est pas dans la scène « ${d.sceneName} »`);
+      return { sceneItemId: it.sceneItemId };
+    }
+    case "GetSceneItemEnabled": return { sceneItemEnabled: (await slItem(d.sceneName, d.sceneItemId)).visible !== false };
+    case "SetSceneItemEnabled": { const it = await slItem(d.sceneName, d.sceneItemId); await slRpc(it.resourceId, "setVisibility", [!!d.sceneItemEnabled]); return {}; }
+    case "SetSceneItemLocked": return {};
+    case "RemoveSceneItem": { const it = await slItem(d.sceneName, d.sceneItemId); await slRpc(it.resourceId, "remove"); return {}; }
+    case "CreateInput": {
+      const s = await slScene(d.sceneName), kind = /^text_gdiplus/.test(d.inputKind) ? "text_gdiplus" : d.inputKind;
+      const it = await slRpc(s.resourceId, "createAndAddSource", [d.inputName, kind, d.inputSettings || {}]);
+      if (d.sceneItemEnabled === false && it) await slRpc(it.resourceId, "setVisibility", [false]);
+      await slSourceList();
+      return { sceneItemId: it && it.sceneItemId, inputUuid: it && it.sourceId };
+    }
+    case "CreateSceneItem": {
+      const s = await slScene(d.sceneName);
+      const src = slScenes.find(x => x.name === d.sourceName) ? { sourceId: slScenes.find(x => x.name === d.sourceName).id } : await slSource(d.sourceName);
+      const it = await slRpc(s.resourceId, "addSource", [src.sourceId]);
+      if (d.sceneItemEnabled === false && it) await slRpc(it.resourceId, "setVisibility", [false]);
+      return { sceneItemId: it && it.sceneItemId };
+    }
+    case "RemoveInput": { const s = await slSource(d.inputName); await slRpc("SourcesService", "removeSource", [s.sourceId]); await slSourceList(); return {}; }
+    case "GetInputSettings": { const s = await slSource(d.inputName); return { inputSettings: (await slRpc(s.resourceId, "getSettings")) || {}, inputKind: s.type }; }
+    case "SetInputSettings": { const s = await slSource(d.inputName); await slRpc(s.resourceId, "updateSettings", [d.inputSettings || {}]); return {}; }
+    case "PressInputPropertiesButton": { const s = await slSource(d.inputName); await slRpc(s.resourceId, "refresh"); return {}; }
+    case "GetInputMute": return { inputMuted: !!(await slAudio(d.inputName)).muted };
+    case "SetInputMute": { const a = await slAudio(d.inputName); await slRpc(a.resourceId, "setMuted", [!!d.inputMuted]); return {}; }
+    case "ToggleInputMute": { const a = await slAudio(d.inputName), m = !a.muted; await slRpc(a.resourceId, "setMuted", [m]); return { inputMuted: m }; }
+    case "GetInputVolume": { const a = await slAudio(d.inputName), f = a.fader || {}; return { inputVolumeDb: typeof f.db === "number" ? f.db : 0, inputVolumeMul: typeof f.mul === "number" ? f.mul : 1 }; }
+    case "GetSpecialInputs": return {};
+    case "GetStreamStatus": { const m = await model(), on = slLive(m.streamingStatus); return { outputActive: on, outputReconnecting: m.streamingStatus === "reconnecting", outputDuration: on ? slSince(m.streamingStatusTime) : 0, outputTimecode: "" }; }
+    case "StartStream": { if (!slLive((await model()).streamingStatus)) await slRpc("StreamingService", "toggleStreaming"); return {}; }
+    case "StopStream": { if (slLive((await model()).streamingStatus)) await slRpc("StreamingService", "toggleStreaming"); return {}; }
+    case "ToggleStream": { await slRpc("StreamingService", "toggleStreaming"); return {}; }
+    case "GetRecordStatus": { const m = await model(), on = !!m.recordingStatus && m.recordingStatus !== "offline"; return { outputActive: on, outputPaused: false, outputDuration: on ? slSince(m.recordingStatusTime) : 0 }; }
+    case "ToggleRecord": { await slRpc("StreamingService", "toggleRecording"); return {}; }
+    case "StartRecord": { const m = await model(); if (!m.recordingStatus || m.recordingStatus === "offline") await slRpc("StreamingService", "toggleRecording"); return {}; }
+    case "StopRecord": { const m = await model(); if (m.recordingStatus && m.recordingStatus !== "offline") await slRpc("StreamingService", "toggleRecording"); return {}; }
+    case "SaveReplayBuffer": { await slRpc("StreamingService", "saveReplay"); return {}; }
+    case "GetStreamServiceSettings": case "SetStreamServiceSettings": throw SL_NO("clé de stream : Streamlabs la gère lui-même");
+    default: throw SL_NO(type);
+  }
+}
+function slEvent(rid, data) {
+  const ev = String(rid).split(".").pop();
+  if (ev === "sceneSwitched") onEvent("CurrentProgramSceneChanged", { sceneName: (data && data.name) || "" });
+  else if (ev === "sceneAdded" || ev === "sceneRemoved") { slScenes = []; onEvent("SceneListChanged", {}); }
+  else if (ev === "sourceAdded") { slSources = []; onEvent("InputCreated", {}); }
+  else if (ev === "sourceRemoved") { slSources = []; onEvent("InputRemoved", {}); }
+  else if (ev === "itemUpdated" || ev === "itemAdded" || ev === "itemRemoved") onEvent("SceneItemEnableStateChanged", {});
+  else if (ev === "streamingStatusChange") onEvent("StreamStateChanged", {});
+}
+function slConnect(token, port) {
+  try { localStorage.setItem("bl_sl_token", token); localStorage.setItem("bl_sl_port", port); } catch {}
+  setStatus("Connexion…");
+  slFail = ""; slScenes = []; slSources = []; slItems.clear();
+  try { ws && ws.close(); } catch {}
+  ws = new WebSocket(`ws://127.0.0.1:${port}/api/websocket`);
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    const r = m.result;
+    if (m.id != null && slPend.has(m.id)) {
+      const p = slPend.get(m.id); slPend.delete(m.id);
+      if (m.error) return p.reject(new Error(m.error.message || "Erreur Streamlabs"));
+      if (r && r._type === "SUBSCRIPTION" && r.emitter === "PROMISE") { slProm.set(r.resourceId, p); return; }   // réponse différée
+      return p.resolve(r);
+    }
+    if (r && r._type === "EVENT") {
+      if (r.emitter === "PROMISE") { const p = slProm.get(r.resourceId); if (p) { slProm.delete(r.resourceId); r.isRejected ? p.reject(new Error(String((r.data && r.data.message) || r.data || "Erreur Streamlabs"))) : p.resolve(r.data); } return; }
+      slEvent(r.resourceId, r.data);
+    }
+  };
+  ws.onopen = async () => {
+    try { await slRpc("TcpServerService", "auth", [token]); }
+    catch { slFail = "jeton"; try { ws.close(); } catch {} return; }
+    for (const [res, ev] of [["ScenesService", "sceneSwitched"], ["ScenesService", "sceneAdded"], ["ScenesService", "sceneRemoved"], ["ScenesService", "itemAdded"], ["ScenesService", "itemRemoved"], ["ScenesService", "itemUpdated"], ["SourcesService", "sourceAdded"], ["SourcesService", "sourceRemoved"], ["StreamingService", "streamingStatusChange"]])
+      await slRpc(res, ev).catch(() => {});
+    setStatus("Connecté à Streamlabs", true);
+    $("login").hidden = true; $("app").hidden = false;
+    refreshAll().catch(() => {});
+  };
+  ws.onclose = () => {
+    slPend.forEach(p => p.reject(new Error("Streamlabs déconnecté"))); slPend.clear(); slProm.clear();
+    setStatus(slFail === "jeton" ? "Streamlabs refuse le jeton" : "Streamlabs ne répond pas (contrôle à distance activé ?)");
+    $("login").hidden = false; $("app").hidden = true;
+  };
+}
+function paintSoft() {
+  const sl = soft === "slobs";
+  $("soft").value = soft;
+  $("pwdLbl").textContent = sl ? "Jeton (token)" : "Mot de passe";
+  $("softHint").innerHTML = sl
+    ? "Streamlabs Desktop &gt; Paramètres &gt; <b>Contrôle à distance</b> : clique le QR code, puis « Afficher les détails », et colle le jeton (token) ici. Port : 59650. Avec Streamlabs, BL Studio pilote les scènes, sources, overlays, le son, le live et l'enregistrement ; le canevas vertical, les filtres, les transitions et la clé de stream restent réservés à OBS."
+    : "OBS &gt; Outils &gt; <b>Paramètres du serveur WebSocket</b> &gt; coche « Activer le serveur WebSocket », puis « Afficher les infos de connexion » et colle le mot de passe ici.";
+}
 
 function connect() {
+  if (soft === "slobs") return slConnect($("pwd").value.trim(), $("port").value || 59650);
   const pwd = $("pwd").value, port = $("port").value || 4455;
   try { localStorage.setItem("bl_pwd", pwd); localStorage.setItem("bl_port", port); } catch {}
   setStatus("Connexion…");
@@ -2383,9 +2549,20 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   dispatchEvent(new CustomEvent("bl-tab", { detail: b.dataset.tab }));
 });
 $("connect").onclick = connect;
+$("soft").onchange = () => {
+  soft = $("soft").value === "slobs" ? "slobs" : "obs";
+  try { localStorage.setItem("bl_soft", soft); } catch {}
+  try { ws && ws.close(); } catch {}
+  try {
+    $("pwd").value = localStorage.getItem(soft === "slobs" ? "bl_sl_token" : "bl_pwd") || "";
+    $("port").value = localStorage.getItem(soft === "slobs" ? "bl_sl_port" : "bl_port") || (soft === "slobs" ? 59650 : 4455);
+  } catch {}
+  paintSoft();
+};
+paintSoft();
 $("linkV").checked = linkV;
 $("linkV").onchange = e => { linkV = e.target.checked; store("bl_linkv", linkV); if (linkV) syncVertical(current); };
-try { $("pwd").value = localStorage.getItem("bl_pwd") || ""; $("port").value = localStorage.getItem("bl_port") || 4455; } catch {}
+try { $("pwd").value = localStorage.getItem(soft === "slobs" ? "bl_sl_token" : "bl_pwd") || ""; $("port").value = localStorage.getItem(soft === "slobs" ? "bl_sl_port" : "bl_port") || (soft === "slobs" ? 59650 : 4455); } catch {}
 if ($("pwd").value) connect();
 </script>
 </body>

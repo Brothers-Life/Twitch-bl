@@ -340,10 +340,11 @@ conf_js = conf_js.replace('fetch("http://127.0.0.1:3939/api/stinger"', 'fetch("/
 
 # connexion automatique : le Hub lit le mot de passe dans la config locale d'obs-websocket
 conf_js = conf_js.replace(
-    '''try { $("pwd").value = localStorage.getItem("bl_pwd") || ""; $("port").value = localStorage.getItem("bl_port") || 4455; } catch {}
+    '''try { $("pwd").value = localStorage.getItem(soft === "slobs" ? "bl_sl_token" : "bl_pwd") || ""; $("port").value = localStorage.getItem(soft === "slobs" ? "bl_sl_port" : "bl_port") || (soft === "slobs" ? 59650 : 4455); } catch {}
 if ($("pwd").value) connect();''',
-    '''try { $("pwd").value = localStorage.getItem("bl_pwd") || ""; $("port").value = localStorage.getItem("bl_port") || 4455; } catch {}
+    '''try { $("pwd").value = localStorage.getItem(soft === "slobs" ? "bl_sl_token" : "bl_pwd") || ""; $("port").value = localStorage.getItem(soft === "slobs" ? "bl_sl_port" : "bl_port") || (soft === "slobs" ? 59650 : 4455); } catch {}
 (async () => {
+  if (soft === "slobs") { if ($("pwd").value) connect(); else setStatus("Streamlabs : colle le jeton du contrôle à distance (Connexions)"); return; }
   try {
     const a = await (await fetch("/api/obs/auth", { headers: { "X-BL": "1" } })).json();
     if (!a.enabled) { setStatus("Serveur WebSocket d'OBS désactivé (Outils > Paramètres du serveur WebSocket)"); return; }

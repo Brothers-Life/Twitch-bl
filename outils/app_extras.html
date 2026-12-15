@@ -3510,6 +3510,7 @@
   // ---------- OBS ----------
   const probe = port => new Promise(res => { let done = false, s; const end = v => { if (!done) { done = true; res(v); try { s.close(); } catch {} } }; try { s = new WebSocket("ws://127.0.0.1:" + port); } catch { return res(false); } s.onopen = () => end(true); s.onerror = () => end(false); setTimeout(() => end(false), 2500); });
   async function testObs() {
+    if ($("soft") && $("soft").value !== "obs") { $("soft").value = "obs"; $("soft").dispatchEvent(new Event("change")); }
     const port = +$("wzPort").value || 4455; $("port").value = port; $("pwd").value = $("wzPwd").value; msg("Test en cours…");
     if (!(await probe(port))) return msg("OBS ne répond pas sur le port " + port + ". Vérifie qu'OBS est ouvert et que la case « Activer le serveur WebSocket » est cochée (étape précédente).", "bad");
     $("connect").click(); for (let i = 0; i < 16 && !connected(); i++) await wait(250);
