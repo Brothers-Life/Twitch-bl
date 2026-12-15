@@ -7113,6 +7113,8 @@ try { $("pwd").value = localStorage.getItem(soft === "slobs" ? "bl_sl_token" : "
   const tip = t => { const el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(tip.t); tip.t = setTimeout(() => el.classList.remove("on"), 3200); };
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const connected = () => document.body.classList.contains("obs-on");
+  const isSl = () => $("soft")?.value === "slobs";
+  const obsOn = () => connected() && !isSl(), slOn = () => connected() && isSl();
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const state = async () => { try { return await (await fetch("/api/state", { headers: { "X-BL": "1" } })).json(); } catch { return null; } };
   const save = async (section, data) => { try { return await (await fetch("/api/config", { method: "POST", headers: { "X-BL": "1", "Content-Type": "application/json" }, body: JSON.stringify({ section, data }) })).json(); } catch { return null; } };
@@ -7132,14 +7134,31 @@ try { $("pwd").value = localStorage.getItem(soft === "slobs" ? "bl_sl_token" : "
   async function settle(pick, ms = 14000) { const t = token; let last = null; for (let i = 0; i < ms / 1000 && alive(t); i++) { await wait(1000); last = pick(await state()); if (last && last.state !== "connecting" && last.done) break; } return alive(t) ? last : null; }
 
   // ---------- OBS ----------
-  const probe = port => new Promise(res => { let done = false, s; const end = v => { if (!done) { done = true; res(v); try { s.close(); } catch {} } }; try { s = new WebSocket("ws://127.0.0.1:" + port); } catch { return res(false); } s.onopen = () => end(true); s.onerror = () => end(false); setTimeout(() => end(false), 2500); });
+  const probe = (port, path = "") => new Promise(res => { let done = false, s; const end = v => { if (!done) { done = true; res(v); try { s.close(); } catch {} } }; try { s = new WebSocket("ws://127.0.0.1:" + port + path); } catch { return res(false); } s.onopen = () => end(true); s.onerror = () => end(false); setTimeout(() => end(false), 2500); });
   async function testObs() {
     if ($("soft") && $("soft").value !== "obs") { $("soft").value = "obs"; $("soft").dispatchEvent(new Event("change")); }
     const port = +$("wzPort").value || 4455; $("port").value = port; $("pwd").value = $("wzPwd").value; msg("Test en cours…");
     if (!(await probe(port))) return msg("OBS ne répond pas sur le port " + port + ". Vérifie qu'OBS est ouvert et que la case « Activer le serveur WebSocket » est cochée (étape précédente).", "bad");
     $("connect").click(); for (let i = 0; i < 16 && !connected(); i++) await wait(250);
-    if (connected()) { msg("Connecté à OBS.", "ok"); $("wzNext").textContent = "Continuer"; }
+    if (obsOn()) { msg("Connecté à OBS.", "ok"); $("wzNext").textContent = "Continuer"; }
     else msg($("wzPwd").value ? "OBS répond, mais refuse le mot de passe. Recopie-le depuis OBS : bouton « Afficher les infos de connexion »." : "OBS répond, mais demande un mot de passe. Colle celui affiché par « Afficher les infos de connexion ».", "bad");
+  }
+
+  // ---------- Streamlabs Desktop ----------
+  async function testSl() {
+    const port = +$("wzSlPort").value || 59650, tok = $("wzSlTok").value.trim();
+    if (!tok) return msg("Colle d'abord le jeton (token) copié dans Streamlabs.", "bad");
+    if ($("soft").value !== "slobs") { $("soft").value = "slobs"; $("soft").dispatchEvent(new Event("change")); }
+    $("port").value = port; $("pwd").value = tok; msg("Test en cours…");
+    if (!(await probe(port, "/api/websocket"))) return msg("Streamlabs ne répond pas sur le port " + port + ". Vérifie que Streamlabs Desktop est ouvert et que le contrôle à distance est activé (étape précédente).", "bad");
+    $("connect").click(); for (let i = 0; i < 24 && !slOn(); i++) await wait(250);
+    if (slOn()) { msg("Connecté à Streamlabs Desktop. Scènes, sources, son, live et enregistrement sont pilotés par BL Studio.", "ok"); $("wzNext").textContent = "Continuer"; }
+    else msg("Streamlabs répond, mais refuse ce jeton. Recopie-le depuis « Afficher les détails » (il change si tu le régénères).", "bad");
+  }
+  function backToObs() {
+    if (!isSl()) return;
+    $("soft").value = "obs"; $("soft").dispatchEvent(new Event("change"));
+    $("connect").click(); msg("Retour sur OBS : connexion en cours.", "ok");
   }
 
   // ---------- Twitch ----------
@@ -7171,7 +7190,16 @@ try { $("pwd").value = localStorage.getItem(soft === "slobs" ? "bl_sl_token" : "
       { body: () => `<h4>Ouvre OBS</h4><p>OBS Studio est le programme gratuit qui filme ton écran et l'envoie sur tes réseaux. BL Studio le pilote à ta place.</p><p>Lance OBS maintenant (version 28 ou plus récente) et laisse-le ouvert.</p><p class="hint">Pas encore installé ? <a href="https://obsproject.com/fr/download" target="_blank" rel="noopener">Télécharger OBS sur obsproject.com</a></p>` },
       { body: () => `<h4>Autorise BL Studio dans OBS</h4><p>Dans la fenêtre d'OBS :</p><ol><li>Menu <b>Outils</b>, puis <b>Paramètres du serveur WebSocket</b>.</li><li>Coche <b>Activer le serveur WebSocket</b>.</li><li>Clique <b>Afficher les infos de connexion</b>.</li><li>Clique <b>Copier</b> à côté du mot de passe, puis <b>OK</b>.</li></ol><p class="hint">Le « serveur WebSocket » est la porte par laquelle BL Studio parle à OBS. Elle reste sur ton PC.</p>` },
       { body: () => `<h4>Colle le mot de passe d'OBS</h4><label for="wzPwd">Mot de passe copié dans OBS</label><input type="password" id="wzPwd" autocomplete="off" value="${esc($("pwd").value)}"><label for="wzPort">Port (ne change rien si tu ne sais pas)</label><input type="text" id="wzPort" inputmode="numeric" value="${esc($("port").value || 4455)}" style="max-width:120px"><div class="btns" style="margin-top:12px"><button class="btn primary" id="wzTest">Tester la connexion</button></div>${MSG}`,
-        after: () => { $("wzTest").onclick = testObs; if (connected()) msg("Connecté à OBS.", "ok"); }, skip: () => !connected() },
+        after: () => { $("wzTest").onclick = testObs; if (obsOn()) msg("Connecté à OBS.", "ok"); }, skip: () => !obsOn() },
+    ] },
+    slobs: { name: "Streamlabs Desktop", steps: [
+      { body: () => `<h4>Tu streames avec Streamlabs Desktop ?</h4><p>BL Studio peut piloter Streamlabs Desktop à la place d'OBS : changer de scène, ajouter les overlays, afficher ou masquer une source, couper un micro, lancer le live et l'enregistrement.</p><p>Certaines fonctions restent réservées à OBS, car Streamlabs ne les ouvre pas aux autres logiciels : le canevas vertical (TikTok, Shorts), les filtres, les transitions et le réglage du volume.</p><p>Lance Streamlabs Desktop maintenant et laisse-le ouvert.</p><p class="hint">Pas encore installé ? <a href="https://streamlabs.com/streamlabs-live-streaming-software" target="_blank" rel="noopener">Télécharger Streamlabs Desktop</a>. Tu streames avec OBS ? Ferme cet assistant et choisis OBS à la place.</p>${isSl() ? '<div class="btns"><button class="btn" id="wzSlBack">Revenir sur OBS</button></div>' + MSG : ""}`,
+        after: () => { if ($("wzSlBack")) $("wzSlBack").onclick = backToObs; } },
+      { body: () => `<h4>Active le contrôle à distance</h4><p>Dans Streamlabs Desktop :</p><ol><li>Ouvre les <b>Paramètres</b> (la roue dentée en bas à gauche).</li><li>Choisis <b>Contrôle à distance</b> (<i>Remote Control</i> en anglais).</li><li>Clique sur le <b>QR code</b> flou pour l'afficher, puis sur <b>Afficher les détails</b> (<i>Show details</i>).</li><li>Copie le <b>jeton</b> (<i>API Token</i>). Le port est normalement <b>59650</b>.</li></ol><p class="hint">Ce jeton permet de piloter Streamlabs depuis ton PC : ne le montre pas en live. Si tu le régénères, recolle le nouveau ici.</p>` },
+      { body: () => `<h4>Colle le jeton de Streamlabs</h4><label for="wzSlTok">Jeton (token) copié dans Streamlabs</label><input type="password" id="wzSlTok" autocomplete="off" value="${esc(isSl() ? $("pwd").value : "")}"><label for="wzSlPort">Port (ne change rien si tu ne sais pas)</label><input type="text" id="wzSlPort" inputmode="numeric" value="${esc(isSl() ? $("port").value || 59650 : 59650)}" style="max-width:120px"><div class="btns" style="margin-top:12px"><button class="btn" id="wzSlPaste">Coller</button><button class="btn primary" id="wzSlTest">Tester la connexion</button></div>${MSG}`,
+        after: () => { $("wzSlTest").onclick = testSl;
+          $("wzSlPaste").onclick = async () => { try { $("wzSlTok").value = (await navigator.clipboard.readText()).trim(); } catch { $("wzSlTok").focus(); msg("Presse-papiers inaccessible ici : fais Ctrl+V dans le champ."); } };
+          if (slOn()) msg("Connecté à Streamlabs Desktop.", "ok"); }, skip: () => !slOn() },
     ] },
     twitch: { name: "Twitch", steps: [
       { body: () => `<h4>Connecte-toi avec Twitch</h4><p>Un seul clic : une page Twitch s'ouvre, tu cliques <b>Autoriser</b>, et BL Studio règle le reste tout seul. Il ne voit jamais ton mot de passe.</p><div class="btns"><a class="btn primary" id="wzAuth" href="/api/twitch/auth" target="_blank">Se connecter avec Twitch</a></div>${MSG}<ul class="auto" id="wzAuto" aria-live="polite"></ul>
@@ -7215,12 +7243,13 @@ try { $("pwd").value = localStorage.getItem(soft === "slobs" ? "bl_sl_token" : "
   async function home() {
     flow = null; const t = ++token; $("wzDots").innerHTML = ""; $("wzPos").textContent = ""; $("wzBack").hidden = true; $("wzNext").textContent = "Terminer";
     const draw = st => { const s = st?.status, c = st?.config, L = [
-        ["obs", "OBS", connected(), connected() ? "Connecté" : "À brancher en premier : c'est lui qui filme"],
+        ["obs", "OBS", obsOn(), obsOn() ? "Connecté" : isSl() ? "Tu utilises Streamlabs Desktop à la place" : "À brancher en premier : c'est lui qui filme"],
+        ["slobs", "Streamlabs Desktop (au lieu d'OBS)", slOn(), slOn() ? "Connecté" : isSl() ? "Choisi, pas encore connecté" : "Seulement si tu streames avec Streamlabs"],
         ["twitch", "Twitch", twOn(st), twOn(st) ? "Connecté : " + c.twitch.login : "Un clic, connexion avec ton compte"],
         ["tiktok", "TikTok", !!c?.tiktok?.username, c?.tiktok?.username ? "@" + c.tiktok.username + (s.tiktok.live === "on" ? " · en live" : " · branchement automatique au prochain live") : "Ton pseudo suffit"],
         ["youtube", "YouTube", !!c?.youtube?.channel, c?.youtube?.channel ? c.youtube.channel + (s.youtube.live === "on" ? " · en live" : " · branchement automatique au prochain live") : "L'adresse de ta chaîne suffit"],
         ["dons", "Dons (StreamElements)", s?.streamelements?.state === "on", s?.streamelements?.state === "on" ? "Dons branchés" : "Facultatif"]];
-      $("wzBody").innerHTML = `<h4>Branche tes réseaux</h4><p>Un seul réseau suffit pour faire un live. Commence par OBS, puis le réseau où tu diffuses.</p><div class="nets">${L.map(([k, n, ok, d]) => `<div class="net ${ok ? "ok" : ""}"><i></i><div><b>${n}</b><span>${esc(d)}</span></div><button class="btn ${ok ? "" : "primary"}" data-flow="${k}" aria-label="${ok ? "Modifier" : "Configurer"} ${n}">${ok ? "Modifier" : "Configurer"}</button></div>`).join("")}</div>`;
+      $("wzBody").innerHTML = `<h4>Branche tes réseaux</h4><p>Un seul réseau suffit pour faire un live. Commence par ton logiciel de stream (OBS ou Streamlabs Desktop), puis le réseau où tu diffuses.</p><div class="nets">${L.map(([k, n, ok, d]) => `<div class="net ${ok ? "ok" : ""}"><i></i><div><b>${n}</b><span>${esc(d)}</span></div><button class="btn ${ok ? "" : "primary"}" data-flow="${k}" aria-label="${ok ? "Modifier" : "Configurer"} ${n}">${ok ? "Modifier" : "Configurer"}</button></div>`).join("")}</div>`;
       $("wzBody").querySelectorAll("[data-flow]").forEach(b => (b.onclick = () => start(b.dataset.flow))); };
     draw(null); const st = await state(); if (alive(t) && !flow) { draw(st); $("wzBody").querySelector(".net:not(.ok) button, button")?.focus(); }
   }
@@ -7231,7 +7260,7 @@ try { $("pwd").value = localStorage.getItem(soft === "slobs" ? "bl_sl_token" : "
     $("wzBody").querySelectorAll("[data-copy]").forEach(b => (b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copié"; } catch { tip("Sélectionne le texte et fais Ctrl+C"); } }));
     s.after?.(); ($("wzBody").querySelector("input:not(details input)") || $("wzBody").querySelector("a.btn, button") || $("wzNext")).focus();
   }
-  function start(k) { if (!FLOWS[k]) return home(); flow = k; at = k === "obs" && connected() ? 2 : 0; paint(); }
+  function start(k) { if (!FLOWS[k]) return home(); flow = k; at = (k === "obs" && obsOn()) || (k === "slobs" && slOn()) ? 2 : 0; paint(); }
   $("wzNext").onclick = () => { if (!flow) { dlg.close(); return; } if (at === FLOWS[flow].steps.length - 1) return home(); at++; paint(); };
   $("wzBack").onclick = () => { if (!flow) return; if (at > 0) { at--; paint(); } else home(); };
   $("wzClose").onclick = () => dlg.close(); dlg.addEventListener("close", () => { token++; });
@@ -7242,7 +7271,7 @@ try { $("pwd").value = localStorage.getItem(soft === "slobs" ? "bl_sl_token" : "
   const add = (sel, html, where = "beforeend") => { const el = document.querySelector(sel); if (el) el.insertAdjacentHTML(where, html); };
   add('#tab-accueil [data-step="obs"]', '<button class="btn primary" data-guide="obs">Suivre le guide</button>');
   add('#tab-accueil [data-step="acc"]', '<button class="btn primary" data-guide="">Brancher mes réseaux</button>');
-  add("#tab-conn", '<div class="card"><h3>Assistant de connexion</h3><p class="hint">Branche chaque réseau une étape à la fois. L\'assistant vérifie, règle ce qu\'il peut tout seul et te dit ce qui bloque.</p><div class="btns"><button class="btn primary" data-guide="">Ouvrir l\'assistant</button><button class="btn" data-guide="obs">OBS</button><button class="btn" data-guide="twitch">Twitch</button><button class="btn" data-guide="tiktok">TikTok</button><button class="btn" data-guide="youtube">YouTube</button><button class="btn" data-guide="dons">Dons</button></div></div>', "afterbegin");
+  add("#tab-conn", '<div class="card"><h3>Assistant de connexion</h3><p class="hint">Branche chaque réseau une étape à la fois. L\'assistant vérifie, règle ce qu\'il peut tout seul et te dit ce qui bloque.</p><div class="btns"><button class="btn primary" data-guide="">Ouvrir l\'assistant</button><button class="btn" data-guide="obs">OBS</button><button class="btn" data-guide="slobs">Streamlabs Desktop</button><button class="btn" data-guide="twitch">Twitch</button><button class="btn" data-guide="tiktok">TikTok</button><button class="btn" data-guide="youtube">YouTube</button><button class="btn" data-guide="dons">Dons</button></div></div>', "afterbegin");
   document.querySelectorAll("[data-guide]").forEach(b => (b.onclick = () => open(b.dataset.guide)));
 })();
 // ===== Assistant des clés de stream : Twitch, TikTok, YouTube et autres sorties =====
